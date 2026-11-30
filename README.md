@@ -143,7 +143,8 @@ const fixPrompt = generateFixPrompt(report);
 
 ## Further Reading & Team Support
 
-- **Open methodology & docs:** [The Autonomy Ladder](https://developertoolkit.ai/en/ladder/) · [One Map (Ladder × Lifecycle × Stations)](https://developertoolkit.ai/en/ladder/one-map/) · [Protecting the Test Oracle](https://developertoolkit.ai/en/workflows/test/protect-the-oracle/)
+- **Open methodology & docs:** [Harness Audit Check Catalog](https://developertoolkit.ai/en/harness-audit/) · [The Autonomy Ladder](https://developertoolkit.ai/en/ladder/) · [One Map (Ladder × Lifecycle × Stations)](https://developertoolkit.ai/en/ladder/one-map/) · [Protecting the Test Oracle](https://developertoolkit.ai/en/workflows/test/protect-the-oracle/)
+- **Coding agent matrices:** [Cursor vs Claude Code](https://developertoolkit.ai/en/compare/cursor-vs-claude-code/) · [Claude Code vs Codex](https://developertoolkit.ai/en/compare/claude-code-vs-codex/) · [Best AI Coding Tools](https://developertoolkit.ai/en/compare/best-ai-coding-tools/)
 - **Books:** [The AI Engineering Handbook & Role Books (Developer / Tech Lead / CTO)](https://developertoolkit.ai/en/books/)
 - **For engineering teams:** [Fixed-price Repo Diagnostic & Team Working Day — Wondel.ai](https://developertoolkit.ai/en/services/)
 
