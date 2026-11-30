@@ -422,7 +422,7 @@ export function renderHtml(report: AuditReport, options: RenderOptions = {}): st
 <body>
   <div class="wrap">
     <header class="topbar">
-      <div class="brand"><span class="brand-dot"></span>@wondelai/harness-audit v${escapeHtml(report.toolVersion)} · developertoolkit.ai</div>
+      <div class="brand"><span class="brand-dot"></span>@wondelai/harness-audit v${escapeHtml(report.toolVersion)} · <a href="${escapeHtml(docsUrl(lang, 'harness-audit/'))}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">developertoolkit.ai</a></div>
       <div class="mono meta-line">${escapeHtml(report.auditedAt)}</div>
     </header>
 
