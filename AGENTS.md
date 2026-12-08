@@ -54,17 +54,11 @@ Try a change on a real repository: `node dist/cli.js /path/to/repo` (add `--verb
 
 ## Release
 
-The version lives in `package.json` only. A release is a tag:
+The version lives in `package.json` only. Releases are **automatic on every push/merge to `main`**
+through `.github/workflows/release.yml` (which also accepts manual `v*` tags and `workflow_dispatch`):
 
-```bash
-npm version minor            # or patch: bumps package.json, commits, tags vX.Y.Z
-git push --follow-tags       # .github/workflows/release.yml does the rest
-```
-
-The workflow runs the gate, publishes the build under both names with `scripts/publish.mjs` (npm
-trusted publishing, no token), waits until `npx harness-audit@X --version` and
-`npx @wondelai/harness-audit@X --version` both print `X`, and creates the GitHub release.
-`npm run release:dry-run` shows what would be uploaded without uploading.
-
-Tagging and publishing are the owner's call: an agent never pushes a `v*` tag and never runs
-`npm publish` or `npm run release:publish`.
+1. `scripts/auto-version.mjs` checks npm for both `@wondelai/harness-audit` and `harness-audit`:
+   - If the `package.json` version is not yet on npm (for example, bumped in the PR), it releases that exact version.
+   - If both packages already have that version on npm and new commits landed since `v<version>`, it computes the next semver version from Conventional Commits (`feat:` → minor, `fix:`/`chore:` → patch), updates `package.json` + `package-lock.json`, commits `chore(release): vX.Y.Z`, and pushes both commit and tag `vX.Y.Z` to `main`.
+2. After resolving the version, the workflow runs `npm run verify` (baking `TOOL_VERSION` into `dist/cli.js`), publishes the build under both names with `scripts/publish.mjs` (npm OIDC trusted publishing, no token), waits until `npx harness-audit@X --version` and `npx @wondelai/harness-audit@X --version` both print `X`, and creates the GitHub release.
+3. Add `[skip release]` to a commit subject only when a `main` change should not publish a new npm version. `npm run release:dry-run` previews what would be uploaded without uploading.
