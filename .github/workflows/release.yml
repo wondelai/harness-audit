@@ -1,21 +1,32 @@
 name: Release
 
-# Push a tag that matches package.json (`npm version minor && git push --follow-tags`) and this
-# publishes the same build as @wondelai/harness-audit and harness-audit, then checks that both
-# names serve the new version through npx.
+# Runs automatically on every push/merge to `main` (and still supports explicit `v*` tags
+# and manual `workflow_dispatch`). Preserves this exact workflow filename so npm OIDC
+# Trusted Publishing continues to authenticate both `@wondelai/harness-audit` and
+# `harness-audit` with zero stored npm tokens.
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
-  contents: write # create the GitHub release
+  contents: write # push auto-bump commit & vX.Y.Z tag + create GitHub release
   id-token: write # npm trusted publishing (OIDC): no token secret to rotate
 
 jobs:
   publish:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release): v')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -23,13 +34,46 @@ jobs:
       # Trusted publishing needs npm >= 11.5.1.
       - run: npm install -g npm@latest
       - run: npm ci
-      - name: Tag matches package.json
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - run: npm run verify
-      - run: node scripts/publish.mjs
+      - name: Resolve target release version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            PKG_VER="$(node -p "require('./package.json').version")"
+            test "v${PKG_VER}" = "$GITHUB_REF_NAME"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "version=${PKG_VER}" >> "$GITHUB_OUTPUT"
+            echo "bumped=false" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/auto-version.mjs --write --github-output "$GITHUB_OUTPUT"
+          fi
+      - name: Run full verification gate (lint, typecheck, build with target TOOL_VERSION, test)
+        if: steps.version.outputs.should_release == 'true'
+        run: npm run verify
+      - name: Commit version bump and push git tag
+        if: steps.version.outputs.should_release == 'true'
+        run: |
+          VER="${{ steps.version.outputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "${{ steps.version.outputs.bumped }}" = "true" ]; then
+            git add package.json package-lock.json
+            git commit -m "chore(release): v${VER}"
+            git push origin HEAD:main
+          fi
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v${VER}" >/dev/null 2>&1; then
+            git tag -f "v${VER}"
+            git push origin "refs/tags/v${VER}"
+          fi
+      - name: Publish @wondelai/harness-audit and harness-audit via npm OIDC
+        if: steps.version.outputs.should_release == 'true'
+        run: node scripts/publish.mjs
       - name: Both names serve this version through npx
+        if: steps.version.outputs.should_release == 'true'
         run: node scripts/publish.mjs --check
       - name: GitHub release
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes
+        if: steps.version.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="v${{ steps.version.outputs.version }}"
+          gh release view "$VER" >/dev/null 2>&1 || gh release create "$VER" --generate-notes
