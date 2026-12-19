@@ -328,16 +328,14 @@ export const UI = {
     en: `Usage:
   harness-audit [path] [options]
   harness-audit init [path] [options]
-  harness-audit prompt-audit [path] [options]
-  harness-audit cost-optimize [path] [options]
-  harness-audit latency-optimize [path] [options]
-  harness-audit build-eval [path] [options]
-  harness-audit hillclimb [path] [options]
 
-Audit and hillclimb any repository's AI coding agent harness across the 6 Software
-Factory Stations (Intent, Harness, Loop, Graph, Verification, Release) and Autonomy
-Ladder (Level 0–5). Works across Claude Code, Codex, Antigravity (agy), Cursor, and
-OpenCode — with cross-harness parity for /claude-api workflows.
+Audit any repository's AI coding agent harness across the 6 Software Factory
+Stations (Intent, Harness, Loop, Graph, Verification, Release) and Autonomy
+Ladder (Level 0–5). Works across Claude Code, Codex, Antigravity (agy), Cursor,
+and OpenCode.
+
+Looking for application LLM prompt audits, API cost/latency optimization, 70/30
+evals, or hillclimbing? Use the companion CLI: npx prompt-eval
 
 Audit options:
   --format <fmt>      Output format: terminal | md | html | json (default: terminal)
@@ -355,37 +353,28 @@ Audit options:
   --version, -v       Print version
   --help, -h          Print help
 
-Optimization & init options:
-  --diff / --no-diff  Include safe unified diff previews in prompt-audit (default: on)
-  --write             Write evals/cases.jsonl + evals/run-eval.mjs in build-eval (default: dry-run)
-  --eval-cmd <cmd>    Custom eval command returning JSON { trainScore, testScore } for hillclimb
-  --eval-dir <dir>    Directory for eval suite (default: evals)
-  --max-steps <N>     Max single-variable candidate steps in hillclimb (1–20)
+Init options:
   --dry-run           Preview files without writing
   --force             Overwrite existing files
   --tools <list>      Comma-separated: claude-code,cursor,codex,agy,opencode (alias: antigravity)
 
 Examples:
   npx harness-audit
-  npx harness-audit prompt-audit --diff
-  npx harness-audit cost-optimize --format md
-  npx harness-audit latency-optimize --format json
-  npx harness-audit build-eval --write && npx harness-audit hillclimb
+  npx harness-audit --deep --provider agy
   npx harness-audit init --dry-run --tools claude-code,codex,agy
+  npx prompt-eval audit --diff     # Application LLM prompts, cost, latency & 70/30 evals
 `,
     pl: `Użycie:
   harness-audit [ścieżka] [opcje]
   harness-audit init [ścieżka] [opcje]
-  harness-audit prompt-audit [ścieżka] [opcje]
-  harness-audit cost-optimize [ścieżka] [opcje]
-  harness-audit latency-optimize [ścieżka] [opcje]
-  harness-audit build-eval [ścieżka] [opcje]
-  harness-audit hillclimb [ścieżka] [opcje]
 
-Audytuje i optymalizuje uprząż agentów kodujących AI w repozytorium w ramach
-6 Stacji Fabryki Oprogramowania (Intencja, Uprząż, Pętla, Graf, Weryfikacja,
-Wydanie) i Drabiny Autonomii (Poziom 0–5). Działa z Claude Code, Codex,
-Antigravity (agy), Cursorem i OpenCode (z parytetem dla komend /claude-api).
+Audytuje uprząż agentów kodujących AI w repozytorium w ramach 6 Stacji Fabryki
+Oprogramowania (Intencja, Uprząż, Pętla, Graf, Weryfikacja, Wydanie) i Drabiny
+Autonomii (Poziom 0–5). Działa z Claude Code, Codex, Antigravity (agy),
+Cursorem i OpenCode.
+
+Szukasz audytu promptów aplikacji LLM, kosztów API, opóźnień TTFT, ewaluacji
+70/30 lub hillclimbingu? Użyj bliźniaczego CLI: npx prompt-eval
 
 Opcje audytu:
   --format <fmt>      Format wyjścia: terminal | md | html | json (domyślnie: terminal)
@@ -403,23 +392,16 @@ Opcje audytu:
   --version, -v       Wyświetla wersję
   --help, -h          Wyświetla pomoc
 
-Opcje optymalizacji i init:
-  --diff / --no-diff  Pokazuje bezpieczne diffy w prompt-audit (domyślnie włączone)
-  --write             Zapisuje evals/cases.jsonl + evals/run-eval.mjs w build-eval
-  --eval-cmd <cmd>    Własna komenda ewaluacji zwracająca JSON { trainScore, testScore }
-  --eval-dir <dir>    Katalog zestawu ewaluacyjnego (domyślnie: evals)
-  --max-steps <N>     Maksymalna liczba jednozmiennych kroków hillclimb (1–20)
+Opcje init:
   --dry-run           Podgląd plików bez zapisywania na dysk
   --force             Nadpisuje istniejące pliki
   --tools <lista>     Lista narzędzi: claude-code,cursor,codex,agy,opencode (alias: antigravity)
 
 Przykłady:
   npx harness-audit --lang pl
-  npx harness-audit prompt-audit --diff --lang pl
-  npx harness-audit cost-optimize --lang pl
-  npx harness-audit latency-optimize --lang pl
-  npx harness-audit build-eval --write && npx harness-audit hillclimb --lang pl
+  npx harness-audit --deep --provider agy --lang pl
   npx harness-audit init --dry-run --tools claude-code,codex,agy
+  npx prompt-eval audit --diff --lang pl   # Prompty aplikacji LLM, koszty, latency i ewaluacje
 `,
   },
 } as const;

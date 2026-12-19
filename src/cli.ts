@@ -7,13 +7,9 @@ import { auditRepo } from './index.js';
 import { initHarness, normalizeToolName } from './init.js';
 import { runInteractiveInterview } from './interview.js';
 import {
-  renderOptimizerReport,
-  runBuildEval,
-  runCostOptimize,
-  runHillclimb,
-  runLatencyOptimize,
-  runPromptAudit,
-} from './optimizers/index.js';
+  buildPromptEvalNotice,
+  renderPromptEvalNotice,
+} from './prompt-eval-bridge.js';
 import { generateFixPrompt } from './prompt-gen.js';
 import { renderReport } from './renderers/index.js';
 import type {
@@ -268,51 +264,15 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (args.command === 'prompt-audit') {
-    const report = await runPromptAudit(args.targetPath, {
-      lang: args.lang,
-      diff: args.diff,
-      deep: args.deep,
-      provider: args.provider,
-    });
-    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
-    if (args.minScore !== undefined && report.score < args.minScore) {process.exitCode = 1;}
-    return;
-  }
-
-  if (args.command === 'cost-optimize') {
-    const report = runCostOptimize(args.targetPath, args.lang);
-    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
-    if (args.minScore !== undefined && report.score < args.minScore) {process.exitCode = 1;}
-    return;
-  }
-
-  if (args.command === 'latency-optimize') {
-    const report = runLatencyOptimize(args.targetPath, args.lang);
-    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
-    if (args.minScore !== undefined && report.score < args.minScore) {process.exitCode = 1;}
-    return;
-  }
-
-  if (args.command === 'build-eval') {
-    const report = runBuildEval(args.targetPath, {
-      lang: args.lang,
-      write: args.write && !args.dryRun,
-      force: args.force,
-      outDir: args.evalDir,
-    });
-    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
-    return;
-  }
-
-  if (args.command === 'hillclimb') {
-    const report = await runHillclimb(args.targetPath, {
-      lang: args.lang,
-      evalDir: args.evalDir,
-      evalCmd: args.evalCmd,
-      maxSteps: args.maxSteps,
-    });
-    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
+  if (
+    args.command === 'prompt-audit'
+    || args.command === 'cost-optimize'
+    || args.command === 'latency-optimize'
+    || args.command === 'build-eval'
+    || args.command === 'hillclimb'
+  ) {
+    const notice = buildPromptEvalNotice(args.command, args.lang, args.targetPath);
+    emitOutput(renderPromptEvalNotice(notice, args.format, args.lang), args.out, args.ci);
     return;
   }
 

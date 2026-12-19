@@ -4,7 +4,7 @@
 [![Node.js >= 20](https://img.shields.io/badge/Node-%3E%3D20-17151a.svg)](https://nodejs.org/)
 [![Zero Runtime Deps](https://img.shields.io/badge/runtime%20deps-0-ff4d00.svg)](#installation--quick-start)
 
-Audit and hillclimb any repository's AI coding agent harness across the **6 Software Factory Stations** and place it on the **Autonomy Ladder (Level 0–5)**. Works with **Claude Code**, **OpenAI Codex**, **Google Antigravity (`agy`)**, **Cursor**, and **OpenCode** — deterministic by default, zero runtime dependencies, zero telemetry, runs in under a second.
+Audit any repository's AI coding agent harness across the **6 Software Factory Stations** and place it on the **Autonomy Ladder (Level 0–5)**. Works with **Claude Code**, **OpenAI Codex**, **Google Antigravity (`agy`)**, **Cursor**, and **OpenCode** — deterministic by default, zero runtime dependencies, zero telemetry, runs in under a second.
 
 The report tells you three things: where the repository stands (score, level, and the gates that cap it), what the next level takes (points still missing and the gates in the way), and what to fix first (each finding with the file it was read from and the points it is worth).
 
@@ -40,19 +40,14 @@ npx harness-audit --prompt --out HARNESS-FIX-PROMPT.md
 # Safely scaffold missing starter files (including Antigravity GEMINI.md + .agents/hooks.json)
 npx harness-audit init --dry-run --tools claude-code,codex,agy,cursor
 
-# Cross-harness optimization workflows (parity with Claude Code /claude-api)
-npx harness-audit prompt-audit --diff
-npx harness-audit cost-optimize
-npx harness-audit latency-optimize
-npx harness-audit build-eval --write
-npx harness-audit hillclimb
-
 # Add an interactive 7-question Org & Workflow assessment (dev | lead | cto)
 npx harness-audit --interview --role lead
 
 # Optional hybrid LLM qualitative pass (uses local claude/codex/agy CLI or API key)
 npx harness-audit --deep --provider auto
 ```
+
+> **Building AI features on LLM APIs?** Application prompt auditing (`audit --diff`), API cost & latency optimization (`cost`, `latency`), 70/30 `cases.jsonl` evaluation harnesses (`build-eval`), and single-variable hillclimbing (`hillclimb`) live in the dedicated companion CLI **[`@wondelai/prompt-eval`](https://github.com/wondelai/prompt-eval)** (`npx prompt-eval`).
 
 ---
 
@@ -110,18 +105,9 @@ Each open finding carries the points the overall score gains when it is fixed (`
 
 ---
 
-## Cross-Harness Optimization Suite (Parity with `/claude-api`)
+## Companion CLI: `@wondelai/prompt-eval`
 
-Claude Code ships `/claude-api` optimization workflows (`harness-audit`, `prompt-audit`, `cost-optimize`, `latency-optimize`, `build-eval`, `hillclimb`). `@wondelai/harness-audit` brings all six workflows to **every model and harness** (Claude 5.5, GPT-6.1/Codex, Gemini 4 Carbon/Neon/Hydrogen & Antigravity `agy`, Grok 4.7, Cursor, OpenCode):
-
-| Subcommand | What It Checks / Emits | Works With |
-| --- | --- | --- |
-| `harness-audit` | 30 deterministic checks across 6 Factory Stations + L0–L5 score & caps | Claude Code, Codex, Antigravity (`agy`), Cursor, OpenCode |
-| `prompt-audit --diff` | 10 static checks (legacy CoT, filler, contradictions, raw JSON begging, 24/32 KiB caps, cache-busting prefixes, untrusted interpolation) + safe unified diff previews | All harnesses & LLM SDK prompts |
-| `cost-optimize` | Always-on token footprint + 5 ranked cross-provider levers (prefix caching, progressive disclosure `SKILL.md`, Plan→Execute/Jev routing, effort calibration, 50% Batch APIs) | Anthropic, OpenAI, Gemini, xAI, all CLI harnesses |
-| `latency-optimize` | Cold-start MCP `npx -y`/`uvx` detection, heavy Stop/PostToolUse hook audit, sequential `await` LLM waterfall scan, TTFT prefix analysis | Claude Code, Antigravity (`agy`), Codex, Cursor |
-| `build-eval --write` | Scaffolds a zero-dep 70/30 `train`/`test` holdout suite (`evals/cases.jsonl` + runnable `evals/run-eval.mjs`) | Node >= 20, any repo |
-| `hillclimb` | Validates 70/30 split & headroom, runs eval baseline, proposes single-variable steps rejecting held-out `test` regressions + emits Claude Code, `agy`, and Codex runbooks | Claude Code, Antigravity (`agy`), Codex |
+`@wondelai/harness-audit` focuses strictly on **coding-agent repository harness hygiene** (6 Software Factory Stations, `AGENTS.md`/`CLAUDE.md`/`GEMINI.md`, hooks, sandboxes, MCP, CI gates). For **application LLM prompts, API cost/latency, 70/30 `train`/`test` evals, and single-variable hillclimbing**, use the companion CLI [`@wondelai/prompt-eval`](https://github.com/wondelai/prompt-eval) (`npx prompt-eval`) and its interactive studio at [developertoolkit.ai/en/prompt-eval/](https://developertoolkit.ai/en/prompt-eval/).
 
 ## CLI Reference
 
@@ -144,12 +130,6 @@ harness-audit init [path] [options]
   --dry-run                        Print planned files & contents without writing
   --force                          Overwrite existing files
   --tools claude-code,cursor,codex,agy,opencode (alias: antigravity)
-
-harness-audit prompt-audit [path] [--diff|--no-diff] [--deep] [--provider ...]
-harness-audit cost-optimize [path] [--format terminal|md|html|json]
-harness-audit latency-optimize [path] [--format terminal|md|html|json]
-harness-audit build-eval [path] [--write] [--force] [--eval-dir evals]
-harness-audit hillclimb [path] [--eval-cmd "..."] [--eval-dir evals] [--max-steps N]
 ```
 
 ---
