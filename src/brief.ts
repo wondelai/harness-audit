@@ -8,21 +8,25 @@ export interface BriefLine {
 
 /** What the root agent instructions say, read once and shared by every check that asks. */
 export interface BriefFacts {
-  /** Root brief files that exist, in reading order: AGENTS.md, CLAUDE.md. */
+  /** Root brief files that exist, in reading order: AGENTS.md, CLAUDE.md, GEMINI.md. */
   files: Array<string>;
   /** The file that holds the brief's substance: where a fix should be written and what a budget measures. */
   primary: string;
-  /** A short AGENTS.md (or CLAUDE.md) whose job is to send the reader to the other file. */
+  /** A short AGENTS.md (or CLAUDE.md / GEMINI.md) whose job is to send the reader to the other file. */
   pointer: { from: string; to: string } | undefined;
   /**
    * A short file that neither points to the other nor repeats it (a framework template, a
    * tool-managed block), next to a file that holds the real brief.
    */
   stub: { file: string; lines: number; real: string } | undefined;
+  /** UTF-8 byte length of root GEMINI.md (0 if absent), checked against Antigravity's 24 KiB cap. */
+  geminiBytes: number;
+  /** Whether GEMINI.md exists as a short pointer or symlink to AGENTS.md / CLAUDE.md. */
+  geminiPointer: boolean;
   text: string;
   /** Docs inside the repository that the brief sends agents to. */
   routedDocs: Array<string>;
-  /** AGENTS.md / CLAUDE.md files below the root, outside vendored skill and plugin folders. */
+  /** AGENTS.md / CLAUDE.md / GEMINI.md files below the root, outside vendored skill and plugin folders. */
   nestedBriefs: Array<string>;
   /** Sentences that forbid or reserve an action on a production or shared resource. */
   boundaryRules: Array<BriefLine>;
@@ -129,14 +133,29 @@ function quote(text: string): string {
 }
 
 export function readBrief(ctx: RepoContext): BriefFacts {
-  const files = ['AGENTS.md', 'CLAUDE.md'].filter((f) => ctx.hasFile(f));
+  const files = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'].filter((f) => ctx.hasFile(f));
   const contents = new Map(files.map((f) => [f, ctx.readText(f) ?? '']));
   const read = (f: string): string => contents.get(f) ?? '';
   const text = files.map((f) => read(f)).join('\n');
 
+  const hasAgents = files.includes('AGENTS.md');
+  const hasClaude = files.includes('CLAUDE.md');
+  const hasGemini = files.includes('GEMINI.md');
+  const geminiText = hasGemini ? read('GEMINI.md') : '';
+  const geminiBytes = hasGemini ? Buffer.byteLength(geminiText, 'utf8') : 0;
+  const geminiLink = hasGemini ? ctx.linkTarget('GEMINI.md') : undefined;
+  const geminiNonEmpty = geminiText.split(/\r?\n/).filter((l) => l.trim()).length;
+  const geminiPointer =
+    hasGemini &&
+    (geminiLink === 'AGENTS.md' ||
+      geminiLink === 'CLAUDE.md' ||
+      (geminiNonEmpty <= 12 &&
+        ((hasAgents && /(?:^@AGENTS\.md\s*$|(^|[^`@])AGENTS\.md)/m.test(geminiText)) ||
+          (hasClaude && /(?:^@CLAUDE\.md\s*$|(^|[^`@])CLAUDE\.md)/m.test(geminiText)))));
+
   // "See CLAUDE.md" in a few lines: the other file is the brief.
   let pointer: BriefFacts['pointer'];
-  if (files.length === 2) {
+  if (hasAgents && hasClaude) {
     for (const [from, to] of [['AGENTS.md', 'CLAUDE.md'], ['CLAUDE.md', 'AGENTS.md']] as const) {
       const body = read(from);
       const lineCount = body.split(/\r?\n/).filter((l) => l.trim()).length;
@@ -146,9 +165,14 @@ export function readBrief(ctx: RepoContext): BriefFacts {
       const pointsThere = new RegExp(`^@${name}\\s*$`, 'm').test(body) || new RegExp(`(^|[^\`@])${name}`, 'm').test(body);
       if (lineCount <= 8 && pointsThere && read(to).length > body.length * 2) {pointer = { from, to };}
     }
+  } else if (hasGemini && (hasAgents || hasClaude)) {
+    const other = hasAgents ? 'AGENTS.md' : 'CLAUDE.md';
+    if (geminiPointer && read(other).length > geminiText.length) {
+      pointer = { from: 'GEMINI.md', to: other };
+    }
   }
   let stub: BriefFacts['stub'];
-  if (files.length === 2 && !pointer) {
+  if (hasAgents && hasClaude && !pointer) {
     for (const [small, big] of [['AGENTS.md', 'CLAUDE.md'], ['CLAUDE.md', 'AGENTS.md']] as const) {
       const smallLines = read(small).split(/\r?\n/).filter((l) => l.trim()).length;
       const importsBig = small === 'CLAUDE.md' && /^@AGENTS\.md\s*$/m.test(read(small));
@@ -185,9 +209,11 @@ export function readBrief(ctx: RepoContext): BriefFacts {
     primary,
     pointer,
     stub,
+    geminiBytes,
+    geminiPointer,
     text,
     routedDocs,
-    nestedBriefs: ctx.findFiles((f) => /\/(AGENTS|CLAUDE)\.md$/.test(f) && !f.startsWith('.')),
+    nestedBriefs: ctx.findFiles((f) => /\/(AGENTS|CLAUDE|GEMINI)\.md$/.test(f) && !f.startsWith('.')),
     boundaryRules,
     productionReach,
     hasModuleMap: hasMapSection(text) || routedDocs.length >= 3 || tableRowsWithPaths >= 3,

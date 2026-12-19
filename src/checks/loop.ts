@@ -127,7 +127,7 @@ export function runLoopChecks(ctx: RepoContext): Array<CheckResult> {
     const verify = ctx.verify;
     const hasTest = verify.kinds.has('test');
     const hasStatic = verify.kinds.has('lint') || verify.kinds.has('typecheck');
-    const hasBrief = ctx.hasFile('AGENTS.md') || ctx.hasFile('CLAUDE.md');
+    const hasBrief = ctx.hasFile('AGENTS.md') || ctx.hasFile('CLAUDE.md') || ctx.hasFile('GEMINI.md');
     const documented = verify.documented;
 
     const evidence: Array<string> = [];

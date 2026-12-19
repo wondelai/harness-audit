@@ -2,7 +2,7 @@ import { allowedVerifySet, localDeployCommands } from '../capabilities.js';
 import { ruleStrength, scanBoundaries } from '../brief.js';
 import { isTestFilePath, stripJsonComments } from '../fs-scanner.js';
 import type { RepoContext } from '../fs-scanner.js';
-import { isJsonObject } from '../json.js';
+import { isJsonObject, parseJson } from '../json.js';
 import type { JsonObject } from '../json.js';
 import { lookup } from '../lookup.js';
 import type { CheckResult } from '../types.js';
@@ -95,24 +95,161 @@ interface ClaudeSettings {
   sandbox?: JsonObject;
 }
 
+interface AgyHooksInspection {
+  present: boolean;
+  validJson: boolean;
+  activeHookNames: Array<string>;
+  disabledHookNames: Array<string>;
+  events: Array<string>;
+  issues: Array<string>;
+  notes: Array<string>;
+  preToolGuards: Array<string>;
+}
+
+const AGY_GROUPED_EVENTS = new Set(['PreToolUse', 'PostToolUse']);
+const AGY_FLAT_EVENTS = new Set(['SessionStart', 'PreInvocation', 'PostInvocation', 'Stop']);
+
+/** Inspect Antigravity `.agents/hooks.json` strictly through `parseJson` and `isJsonObject`. */
+export function inspectAgyHooks(ctx: RepoContext): AgyHooksInspection {
+  const empty: AgyHooksInspection = {
+    present: false,
+    validJson: false,
+    activeHookNames: [],
+    disabledHookNames: [],
+    events: [],
+    issues: [],
+    notes: [],
+    preToolGuards: [],
+  };
+  const raw = ctx.readText('.agents/hooks.json');
+  if (raw === null) {return empty;}
+  const parsed = parseJson(raw);
+  if (!isJsonObject(parsed)) {
+    return {
+      ...empty,
+      present: true,
+      issues: ['.agents/hooks.json is not a valid JSON object of named hooks'],
+    };
+  }
+  const activeHookNames: Array<string> = [];
+  const disabledHookNames: Array<string> = [];
+  const events = new Set<string>();
+  const issues: Array<string> = [];
+  const notes: Array<string> = [];
+  const preToolGuards: Array<string> = [];
+
+  const readScriptIfReferenced = (command: string): string => {
+    const matches = command.match(/(?:\.agents\/hooks\/|\.claude\/hooks\/|scripts\/|bin\/)[A-Za-z0-9._/-]+/g) ?? [];
+    return matches.map((p) => ctx.readText(p) ?? '').join('\n');
+  };
+
+  for (const [hookName, spec] of Object.entries(parsed)) {
+    if (!isJsonObject(spec)) {
+      issues.push(`.agents/hooks.json (${hookName}): expected a hook object, got ${typeof spec}`);
+      continue;
+    }
+    if (spec['enabled'] === false) {
+      disabledHookNames.push(hookName);
+      continue;
+    }
+    activeHookNames.push(hookName);
+
+    for (const [eventName, entries] of Object.entries(spec)) {
+      if (eventName === 'enabled') {continue;}
+      if (!AGY_GROUPED_EVENTS.has(eventName) && !AGY_FLAT_EVENTS.has(eventName)) {continue;}
+      events.add(eventName);
+      if (!Array.isArray(entries)) {
+        issues.push(`.agents/hooks.json (${hookName}.${eventName}): expected an array of entries`);
+        continue;
+      }
+
+      if (AGY_GROUPED_EVENTS.has(eventName)) {
+        for (const entry of entries) {
+          if (!isJsonObject(entry) || !Array.isArray(entry['hooks'])) {
+            issues.push(`.agents/hooks.json (${hookName}.${eventName}): Antigravity ${eventName} requires grouped { matcher, hooks: [{ type: "command", command }] } entries`);
+            continue;
+          }
+          for (const handler of entry['hooks']) {
+            if (!isJsonObject(handler) || typeof handler['command'] !== 'string' || !handler['command'].trim()) {
+              issues.push(`.agents/hooks.json (${hookName}.${eventName}): handler is missing a string "command" field`);
+              continue;
+            }
+            const cmd = handler['command'];
+            const combined = `${cmd}\n${readScriptIfReferenced(cmd)}`;
+            if (eventName === 'PreToolUse' && /deploy|wrangler|--remote|publish|force/i.test(combined)) {
+              if (/["']decision["']\s*:\s*["']deny["']/.test(combined)) {
+                preToolGuards.push(`.agents/hooks.json (${hookName})`);
+              } else if (/\bexit\s+[12]\b|process\.exit\(\s*[12]\s*\)/.test(combined)) {
+                issues.push(`.agents/hooks.json (${hookName}.PreToolUse): exits non-zero without emitting {"decision":"deny"} on stdout — Antigravity workspace hooks fail open on non-zero exit`);
+              }
+            }
+          }
+        }
+      } else {
+        for (const handler of entries) {
+          if (!isJsonObject(handler)) {
+            issues.push(`.agents/hooks.json (${hookName}.${eventName}): expected flat handler object`);
+            continue;
+          }
+          if (Array.isArray(handler['hooks']) || typeof handler['matcher'] === 'string') {
+            issues.push(`.agents/hooks.json (${hookName}.${eventName}): Antigravity ${eventName} uses a flat array of handler objects, not { matcher, hooks } wrappers`);
+            continue;
+          }
+          const cmd = typeof handler['command'] === 'string' ? handler['command'] : '';
+          if (!cmd.trim()) {
+            issues.push(`.agents/hooks.json (${hookName}.${eventName}): handler is missing a string "command" field`);
+            continue;
+          }
+          const combined = `${cmd}\n${readScriptIfReferenced(cmd)}`;
+          if (eventName === 'Stop') {
+            const guardsLoop = /\b(continuationActive|executionNum)\b/.test(combined);
+            if (!guardsLoop) {
+              issues.push(`.agents/hooks.json (${hookName}.Stop): Stop hook does not check \`continuationActive\` from stdin JSON — risks an infinite continuation loop`);
+            } else {
+              notes.push(`Antigravity Stop hook (${hookName}) guards \`continuationActive\` against infinite loops`);
+            }
+          }
+          if (eventName === 'PreInvocation' && /\badditionalContext\b/.test(combined) && !/\binjectSteps\b/.test(combined)) {
+            issues.push(`.agents/hooks.json (${hookName}.PreInvocation): uses Claude's \`additionalContext\` instead of Antigravity protojson \`injectSteps\``);
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    present: true,
+    validJson: true,
+    activeHookNames,
+    disabledHookNames,
+    events: [...events],
+    issues,
+    notes,
+    preToolGuards,
+  };
+}
+
 /**
  * A PreToolUse hook that inspects shell commands in code: its command line, or the script it runs,
  * mentions deploys, wrangler or `--remote`. Such a hook is a permission policy written as a program.
  */
 export function guardHooks(ctx: RepoContext): Array<string> {
+  const guards: Array<string> = [];
   const settings = ctx.readJson<ClaudeSettings>('.claude/settings.json');
   const pre = settings?.hooks?.['PreToolUse'];
-  if (!pre) {return [];}
-  const serialized = JSON.stringify(pre);
-  const guards: Array<string> = [];
-  for (const path of new Set(serialized.match(/(?:\.claude\/hooks|scripts|bin|\.github\/scripts)\/[\w./-]+/g) ?? [])) {
-    const body = ctx.readText(path);
-    // A guard decides: it has a branch that blocks (exit 2, a deny decision). A hook that only logs
-    // the command and exits 0 guards nothing.
-    const blocks = body !== null && /\bexit\s+[12]\b|permissionDecision|"deny"|'deny'|process\.exit\(\s*[12]\s*\)|sys\.exit\(\s*[12]\s*\)/.test(body);
-    if (body && blocks && /deploy|wrangler|--remote|publish|force/i.test(body)) {guards.push(path);}
+  if (pre) {
+    const serialized = JSON.stringify(pre);
+    for (const path of new Set(serialized.match(/(?:\.claude\/hooks|scripts|bin|\.github\/scripts)\/[\w./-]+/g) ?? [])) {
+      const body = ctx.readText(path);
+      // A guard decides: it has a branch that blocks (exit 2, a deny decision). A hook that only logs
+      // the command and exits 0 guards nothing.
+      const blocks = body !== null && /\bexit\s+[12]\b|permissionDecision|"deny"|'deny'|process\.exit\(\s*[12]\s*\)|sys\.exit\(\s*[12]\s*\)/.test(body);
+      if (body && blocks && /deploy|wrangler|--remote|publish|force/i.test(body)) {guards.push(path);}
+    }
+    if (guards.length === 0 && /deploy|wrangler|--remote/i.test(serialized) && /\bexit\s+[12]\b|permissionDecision|deny/.test(serialized)) {guards.push('.claude/settings.json PreToolUse command');}
   }
-  if (guards.length === 0 && /deploy|wrangler|--remote/i.test(serialized) && /\bexit\s+[12]\b|permissionDecision|deny/.test(serialized)) {guards.push('.claude/settings.json PreToolUse command');}
+  const agyHooks = inspectAgyHooks(ctx);
+  guards.push(...agyHooks.preToolGuards);
   return guards;
 }
 
@@ -360,6 +497,19 @@ export function runHarnessChecks(ctx: RepoContext): Array<CheckResult> {
       evidence.push('.cursor/hooks.json present');
     }
 
+    const agyHooks = inspectAgyHooks(ctx);
+    if (agyHooks.present) {
+      if (agyHooks.activeHookNames.length > 0 && agyHooks.events.length > 0) {
+        hasAgentHooks = true;
+        evidence.push(`.agents/hooks.json (${agyHooks.activeHookNames.join(', ')}): ${agyHooks.events.join(', ')}`);
+      }
+      if (agyHooks.disabledHookNames.length > 0) {
+        evidence.push(`.agents/hooks.json disabled hooks: ${agyHooks.disabledHookNames.join(', ')}`);
+      }
+      evidence.push(...agyHooks.notes);
+      hookIssues.push(...agyHooks.issues);
+    }
+
     const huskyFiles = ctx.findFiles((f) => /^\.husky\/[^.]/.test(f));
     const gitHookConfigs = [
       huskyFiles.length > 0 ? `.husky/ (${huskyFiles.length} hooks)` : '',
@@ -414,11 +564,15 @@ export function runHarnessChecks(ctx: RepoContext): Array<CheckResult> {
       },
       fix: {
         en: hookIssues.length > 0
-          ? 'Check `stop_hook_active` from stdin JSON at the top of your Stop hook and exit 0 when true so failed runs stop cleanly.'
-          : `Add one deterministic hook: a \`PostToolUse\` hook in \`.claude/settings.json\` that runs ${formatCommand ? `\`${formatCommand}\`` : 'your formatter or linter'} on edited files, or a pre-commit hook (lefthook, husky, pre-commit) that does the same.`,
+          ? agyHooks.issues.length > 0
+            ? 'Fix `.agents/hooks.json`: use `{ matcher, hooks: [...] }` only for `PreToolUse`/`PostToolUse`, flat handler arrays for `SessionStart`/`PreInvocation`/`PostInvocation`/`Stop`, emit `{"decision":"deny"}` to block in `PreToolUse`, and check `continuationActive` in `Stop` hooks.'
+            : 'Check `stop_hook_active` from stdin JSON at the top of your Stop hook and exit 0 when true so failed runs stop cleanly.'
+          : `Add one deterministic hook: a \`PostToolUse\` hook in \`.claude/settings.json\` or \`.agents/hooks.json\` that runs ${formatCommand ? `\`${formatCommand}\`` : 'your formatter or linter'} on edited files, or a pre-commit hook (lefthook, husky, pre-commit) that does the same.`,
         pl: hookIssues.length > 0
-          ? 'Sprawdzaj pole `stop_hook_active` z JSON na stdin na początku hooka `Stop` i zwracaj kod 0, gdy ma wartość true, aby uniknąć pętli nieskończonej.'
-          : `Dodaj jeden deterministyczny hook: \`PostToolUse\` w \`.claude/settings.json\`, który uruchamia ${formatCommand ? `\`${formatCommand}\`` : 'formatter lub linter'} na edytowanych plikach, albo hook pre-commit (lefthook, husky, pre-commit) robiący to samo.`,
+          ? agyHooks.issues.length > 0
+            ? 'Popraw `.agents/hooks.json`: używaj `{ matcher, hooks: [...] }` tylko dla `PreToolUse`/`PostToolUse`, płaskich tablic handlerów dla `SessionStart`/`PreInvocation`/`PostInvocation`/`Stop`, zwracaj `{"decision":"deny"}` w `PreToolUse` i sprawdzaj `continuationActive` w hookach `Stop`.'
+            : 'Sprawdzaj pole `stop_hook_active` z JSON na stdin na początku hooka `Stop` i zwracaj kod 0, gdy ma wartość true, aby uniknąć pętli nieskończonej.'
+          : `Dodaj jeden deterministyczny hook: \`PostToolUse\` w \`.claude/settings.json\` lub \`.agents/hooks.json\`, który uruchamia ${formatCommand ? `\`${formatCommand}\`` : 'formatter lub linter'} na edytowanych plikach, albo hook pre-commit (lefthook, husky, pre-commit) robiący to samo.`,
       },
       docsPath: 'workflows/harness/agent-hooks/',
     });
@@ -430,8 +584,16 @@ export function runHarnessChecks(ctx: RepoContext): Array<CheckResult> {
     if (ctx.hasFile('.mcp.json')) {mcpFiles.push('.mcp.json');}
     if (ctx.hasFile('.cursor/mcp.json')) {mcpFiles.push('.cursor/mcp.json');}
     if (ctx.hasFile('.claude/mcp.json')) {mcpFiles.push('.claude/mcp.json');}
+    if (ctx.hasFile('.agents/mcp_config.json')) {mcpFiles.push('.agents/mcp_config.json');}
+    for (const pluginMcp of ctx.findFiles((f) => /^\.agents\/plugins\/[^/]+\/mcp_config\.json$/.test(f))) {
+      mcpFiles.push(pluginMcp);
+    }
     const codexHasMcp = Boolean(codexToml && /\[mcp_servers\./.test(codexToml));
     if (codexHasMcp) {mcpFiles.push('.codex/config.toml');}
+    const opencodeCfg = ctx.hasFile('opencode.json') ? 'opencode.json' : ctx.hasFile('opencode.jsonc') ? 'opencode.jsonc' : undefined;
+    if (opencodeCfg && /"mcp"\s*:/.test(ctx.readText(opencodeCfg) ?? '')) {
+      mcpFiles.push(opencodeCfg);
+    }
 
     const issues: Array<string> = [];
     const warnings: Array<string> = [];
@@ -444,6 +606,7 @@ export function runHarnessChecks(ctx: RepoContext): Array<CheckResult> {
     for (const file of mcpFiles) {
       const raw = ctx.readText(file) ?? '';
       okNotes.push(file);
+      const isAgyMcp = file.endsWith('mcp_config.json');
 
       // Check archived/broken npm packages
       for (const bad of ARCHIVED_OR_BROKEN_MCP_PACKAGES) {
@@ -452,9 +615,13 @@ export function runHarnessChecks(ctx: RepoContext): Array<CheckResult> {
         }
       }
 
-      // Check deprecated /sse transport
+      // Check deprecated /sse transport (Antigravity does not support legacy HTTP+SSE at all)
       if (/["']https?:\/\/[^"']+\/sse["']/.test(raw) || /"type"\s*:\s*"sse"/.test(raw)) {
-        warnings.push(`${file}: uses deprecated SSE transport (/sse) — prefer Streamable HTTP (type: "http")`);
+        if (isAgyMcp) {
+          issues.push(`${file}: uses legacy HTTP+SSE (/sse) which Antigravity does not support — switch url to Streamable HTTP (/mcp) or wrap via mcp-remote`);
+        } else {
+          warnings.push(`${file}: uses deprecated SSE transport (/sse) — prefer Streamable HTTP (type: "http")`);
+        }
       }
 
       // Check hardcoded Bearer tokens or plaintext secrets in MCP config
@@ -469,8 +636,8 @@ export function runHarnessChecks(ctx: RepoContext): Array<CheckResult> {
         }
       }
 
-      // Check .cursor/mcp.json stdio entries for required `type` or plaintext secrets in env
-      if (file === '.cursor/mcp.json' || file === '.mcp.json') {
+      // Check JSON MCP configs for plaintext secrets in env
+      if (file === '.cursor/mcp.json' || file === '.mcp.json' || isAgyMcp) {
         const parsed = ctx.readJson<{ mcpServers?: Record<string, JsonObject> }>(file);
         const servers = parsed?.mcpServers;
         if (servers && typeof servers === 'object') {
@@ -502,9 +669,9 @@ export function runHarnessChecks(ctx: RepoContext): Array<CheckResult> {
       mcpFix.en.push('Remove the archived or non-existent `@modelcontextprotocol/server-*` entries (they fail at session start) and use the vendor\'s official server.');
       mcpFix.pl.push('Usuń zarchiwizowane lub nieistniejące wpisy `@modelcontextprotocol/server-*` (psują start sesji) i użyj oficjalnego serwera dostawcy.');
     }
-    if (/deprecated SSE/.test(found)) {
-      mcpFix.en.push('Move the `/sse` endpoints to Streamable HTTP: `"type": "http"` with the server\'s `/mcp` URL.');
-      mcpFix.pl.push('Przenieś endpointy `/sse` na Streamable HTTP: `"type": "http"` z adresem `/mcp` serwera.');
+    if (/deprecated SSE|legacy HTTP\+SSE/.test(found)) {
+      mcpFix.en.push('Move `/sse` endpoints to Streamable HTTP (`/mcp`) — or wrap SSE-only servers with `mcp-remote` for Antigravity.');
+      mcpFix.pl.push('Przenieś endpointy `/sse` na Streamable HTTP (`/mcp`) — albo dla Antigravity użyj mostka `mcp-remote`.');
     }
     if (/hardcoded|plaintext secret/.test(found)) {
       mcpFix.en.push('Rotate the exposed credential and replace it with `${VAR}` / `${env:VAR}` interpolation.');
@@ -600,8 +767,8 @@ export function runHarnessChecks(ctx: RepoContext): Array<CheckResult> {
         if (/(^|\/)(tests?|__tests__|fixtures?|mocks?|testdata|snapshots?)\//.test(f)) {return false;}
         if (/(\.lock|package-lock\.json|pnpm-lock\.yaml|\.resolved|\.min\.js)$/.test(f)) {return false;}
         return (
-          /^(AGENTS|CLAUDE|README)\.md$/i.test(f) ||
-          /^\.(claude|codex|cursor|github)\//.test(f) ||
+          /^(AGENTS|CLAUDE|GEMINI|README)\.md$/i.test(f) ||
+          /^\.(claude|codex|cursor|agents|gemini|github)\//.test(f) ||
           /\.(json|jsonc|toml|ya?ml|sh|properties|xcconfig|plist|tfvars)$/.test(f) ||
           // A backup copy of a credential file is the credential file.
           /\.json\.(bak|old|orig|backup|save)$/.test(f) ||

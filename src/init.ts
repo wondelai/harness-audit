@@ -5,7 +5,17 @@ import { RepoContext } from './fs-scanner.js';
 import { lookup } from './lookup.js';
 import type { InitAction, InitOptions, InitResult, SupportedTool } from './types.js';
 
-const DEFAULT_TOOLS: Array<SupportedTool> = ['claude-code', 'cursor', 'codex'];
+const DEFAULT_TOOLS: Array<SupportedTool> = ['claude-code', 'cursor', 'codex', 'agy'];
+
+export function normalizeToolName(raw: string): SupportedTool | undefined {
+  const clean = raw.trim().toLowerCase();
+  if (clean === 'claude-code' || clean === 'claude') {return 'claude-code';}
+  if (clean === 'cursor') {return 'cursor';}
+  if (clean === 'codex') {return 'codex';}
+  if (clean === 'agy' || clean === 'antigravity') {return 'agy';}
+  if (clean === 'opencode') {return 'opencode';}
+  return undefined;
+}
 
 const INSTALL_COMMAND = {
   bun: 'bun install --frozen-lockfile',
@@ -100,6 +110,87 @@ function buildClaudeSettings(ctx: RepoContext): string {
 function buildClaudeMd(): string {
   return `@AGENTS.md
 `;
+}
+
+function buildGeminiMd(): string {
+  return `# Antigravity Workspace Adapter
+
+Follow the canonical repository rules and verification commands in AGENTS.md.
+
+- Keep each rule file under Antigravity's 24 KiB cap (and total rules well under 20,000 tokens).
+- Use \`workspace: "share"\` (or \`"branch"\`) for parallel writers and \`"inherit"\` for read-only subagents.
+- Never run production deploys or \`--remote\` writes unless explicitly instructed.
+`;
+}
+
+function buildAgyHooksJson(ctx: RepoContext): string {
+  const verifyCmd = minimalVerifySet(ctx.verify)[0] ?? 'npm test';
+  const preToolCmd = String.raw`node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8')||'{}');const cmd=(d.toolCall&&d.toolCall.args&&d.toolCall.args.CommandLine)||'';if(/git\s+push\s+.*(--force|-f\b)|wrangler\s+deploy|--remote\b/.test(cmd)){console.log(JSON.stringify({decision:'deny',reason:'Blocked destructive or remote command by .agents/hooks.json safety-gate'}));}else{console.log('{}');}"`;
+  return `${JSON.stringify(
+    {
+      'safety-gate': {
+        PreToolUse: [
+          {
+            matcher: 'run_command',
+            hooks: [
+              {
+                type: 'command',
+                command: preToolCmd,
+                timeout: 10,
+              },
+            ],
+          },
+        ],
+      },
+      'verify-stop': {
+        Stop: [
+          {
+            type: 'command',
+            command: `node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8')||'{}');if(d.continuationActive){console.log(JSON.stringify({decision:'allow'}));process.exit(0);}const {spawnSync}=require('child_process');const r=spawnSync(${JSON.stringify(verifyCmd)},{shell:true,stdio:'pipe'});if(r.status!==0){console.log(JSON.stringify({decision:'continue',reason:'Verification command failed; fix before stopping.'}));}else{console.log(JSON.stringify({decision:'allow'}));}"`,
+            timeout: 60,
+          },
+        ],
+      },
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+function buildHarnessOptimizeSkill(): string {
+  return `---
+name: harness-optimize
+description: Run cross-harness prompt-audit, harness-audit, cost-optimize, latency-optimize, build-eval, and hillclimb workflows across Claude Code, Codex, and Antigravity (agy).
+---
+
+# Harness & Prompt Optimization Workflow
+
+Use \`npx @wondelai/harness-audit\` to inspect, evaluate, and iteratively improve this repository's agent harness and prompts across Claude Code, OpenAI Codex, Google Antigravity (\`agy\`), and Cursor.
+
+## Six Workflows (Cross-Model Parity with \`/claude-api\`)
+
+1. \`npx harness-audit\` — 30-check 6-station Autonomy Ladder audit (L0–L5).
+2. \`npx harness-audit prompt-audit --diff\` — Static prompt & instruction audit with safe unified diff previews.
+3. \`npx harness-audit cost-optimize\` — Ranked token/cost reduction plan (caching, progressive disclosure, Plan→Execute routing, effort tuning, 50% Batch APIs).
+4. \`npx harness-audit latency-optimize\` — TTFT, MCP cold-start, Stop-hook, and sequential LLM waterfall audit.
+5. \`npx harness-audit build-eval --write\` — Scaffolds a 70/30 \`train\`/\`test\` holdout eval suite (\`evals/cases.jsonl\` + \`evals/run-eval.mjs\`).
+6. \`npx harness-audit hillclimb\` — Single-variable iterative improvement loop gated on held-out \`test\` score (rejects regressions).
+`;
+}
+
+function buildOpenCodeJson(): string {
+  return `${JSON.stringify(
+    {
+      $schema: 'https://opencode.ai/config.json',
+      instructions: ['AGENTS.md'],
+      mcp: {},
+      permission: {
+        bash: 'ask',
+      },
+    },
+    null,
+    2,
+  )}\n`;
 }
 
 /** "Do not weaken the tests", in the constructs of the repository's own language. */
@@ -221,6 +312,18 @@ export function planInit(ctx: RepoContext, options: InitOptions = {}): Array<Ini
 
   if (tools.includes('cursor')) {
     candidates.push({ path: '.cursor/rules/testing.mdc', content: buildCursorTestingRule(ctx) });
+  }
+
+  if (tools.includes('agy')) {
+    candidates.push(
+      { path: 'GEMINI.md', content: buildGeminiMd() },
+      { path: '.agents/hooks.json', content: buildAgyHooksJson(ctx) },
+      { path: '.agents/skills/harness-optimize/SKILL.md', content: buildHarnessOptimizeSkill() },
+    );
+  }
+
+  if (tools.includes('opencode')) {
+    candidates.push({ path: 'opencode.json', content: buildOpenCodeJson() });
   }
 
   if (

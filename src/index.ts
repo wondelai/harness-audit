@@ -15,10 +15,18 @@ import {
 import type { AuditOptions, AuditReport } from './types.js';
 
 export { RepoContext } from './fs-scanner.js';
-export { initHarness, planInit } from './init.js';
+export { initHarness, normalizeToolName, planInit } from './init.js';
 export { INTERVIEW_QUESTIONS, runInteractiveInterview, scoreInterview } from './interview.js';
-export { buildDeepPromptPayload, runDeepReview } from './deep.js';
+export { buildDeepPromptPayload, invokeDeepReviewPrompt, runDeepReview } from './deep.js';
 export { generateFixPrompt } from './prompt-gen.js';
+export {
+  renderOptimizerReport,
+  runBuildEval,
+  runCostOptimize,
+  runHillclimb,
+  runLatencyOptimize,
+  runPromptAudit,
+} from './optimizers/index.js';
 export { renderHtml, renderJson, renderMarkdown, renderReport, renderTerminal } from './renderers/index.js';
 export { TOOL_VERSION, STATIONS, LEVELS, docsUrl } from './i18n.js';
 export type * from './types.js';
