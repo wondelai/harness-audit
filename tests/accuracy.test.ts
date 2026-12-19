@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { auditRepo, initHarness } from '../src/index.js';
 import type { AuditReport, CheckResult } from '../src/types.js';
 import { branchNotes } from '../src/renderers/gates.js';
@@ -340,7 +340,7 @@ describe('priorities and the next level', () => {
     repo.write('src/a.ts', 'export const a = 1;\n');
     const report = auditRepo(repo.dir);
 
-    expect(report.nextLevel?.level).toBe(report.level + 1);
+    expect<number | undefined>(report.nextLevel?.level).toBe(report.level + 1);
     expect(report.nextLevel?.pointsMissing).toBe(report.nextLevel!.scoreNeeded - report.overallScore);
     const open = report.checks.filter((c) => c.status === 'fail' || c.status === 'warn');
     expect(open.every((c) => typeof c.impact === 'number' && c.impact > 0)).toBe(true);

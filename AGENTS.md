@@ -12,10 +12,10 @@ The package runs on Node >= 20, but developing it needs Node 22.18+ (or 24+): `o
 ```bash
 bun install --frozen-lockfile
 bun run verify       # lint + typecheck + build + tests: the gate, run it before you finish
-bun run lint         # oxlint with @cloudflare/oxlint-config (oxlint.config.ts); --fix applies the safe fixes only
+bun run lint         # `bun lint`: Bun's linter with @cloudflare/oxlint-config (oxlint.config.ts); `bun run lint:fix` applies the safe fixes only
 bun run typecheck    # tsc --noEmit for src/, tsc -p tests for the tests
 bun run build        # esbuild bundles into dist/, then tsc emits the .d.ts files
-bun run test         # vitest; the CLI tests run the built dist/cli.js, so build first
+bun run test         # bun test --parallel; the CLI tests run the built dist/cli.js (they build it if missing), and the scripts under test run on `node`, not `process.execPath`
 ```
 
 Try a change on a real repository: `node dist/cli.js /path/to/repo` (add `--verbose`, `--format json`,

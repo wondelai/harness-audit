@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { buildPromptEvalNotice, mapToPromptEvalSubcommand } from '../src/prompt-eval-bridge.js';
 
 const CLI_PATH = resolve(import.meta.dirname, '../dist/cli.js');
@@ -20,7 +20,7 @@ describe('prompt-eval domain separation bridge', () => {
   });
 
   it('emits structured JSON migration guidance via compiled CLI without failing', () => {
-    const run = spawnSync(process.execPath, [CLI_PATH, 'build-eval', '--format', 'json'], {
+    const run = spawnSync('node', [CLI_PATH, 'build-eval', '--format', 'json'], {
       encoding: 'utf8',
     });
     expect(run.status).toBe(0);

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { auditRepo, initHarness, normalizeToolName } from '../src/index.js';
 import { createTempRepo } from './fixtures.js';
 import type { TempRepo } from './fixtures.js';
