@@ -125,6 +125,12 @@ Follow the canonical repository rules and verification commands in AGENTS.md.
 
 function buildAgyHooksJson(ctx: RepoContext): string {
   const verifyCmd = minimalVerifySet(ctx.verify)[0] ?? 'npm test';
+  const escapedVerifyCmd = verifyCmd
+    .replaceAll('\\', String.raw`\\`)
+    .replaceAll("'", String.raw`\'`)
+    .replaceAll('"', String.raw`\"`)
+    .replaceAll('$', String.raw`\$`)
+    .replaceAll('`', String.raw`\``);
   const preToolCmd = String.raw`node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8')||'{}');const cmd=(d.toolCall&&d.toolCall.args&&d.toolCall.args.CommandLine)||'';if(/git\s+push\s+.*(--force|-f\b)|wrangler\s+deploy|--remote\b/.test(cmd)){console.log(JSON.stringify({decision:'deny',reason:'Blocked destructive or remote command by .agents/hooks.json safety-gate'}));}else{console.log('{}');}"`;
   return `${JSON.stringify(
     {
@@ -146,7 +152,7 @@ function buildAgyHooksJson(ctx: RepoContext): string {
         Stop: [
           {
             type: 'command',
-            command: `node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8')||'{}');if(d.continuationActive){console.log(JSON.stringify({decision:'allow'}));process.exit(0);}const {spawnSync}=require('child_process');const r=spawnSync(${JSON.stringify(verifyCmd)},{shell:true,stdio:'pipe'});if(r.status!==0){console.log(JSON.stringify({decision:'continue',reason:'Verification command failed; fix before stopping.'}));}else{console.log(JSON.stringify({decision:'allow'}));}"`,
+            command: `node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8')||'{}');if(d.continuationActive){console.log(JSON.stringify({decision:'allow'}));process.exit(0);}const {spawnSync}=require('child_process');const r=spawnSync('${escapedVerifyCmd}',{shell:true,stdio:'pipe'});if(r.status!==0){console.log(JSON.stringify({decision:'continue',reason:'Verification command failed; fix before stopping.'}));}else{console.log(JSON.stringify({decision:'allow'}));}"`,
             timeout: 60,
           },
         ],
