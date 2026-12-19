@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -111,7 +112,33 @@ describe('Google Antigravity (agy) and OpenCode harness support', () => {
     expect(existsSync(join(repo.dir, 'GEMINI.md'))).toBe(true);
     expect(existsSync(join(repo.dir, '.agents/hooks.json'))).toBe(true);
     expect(existsSync(join(repo.dir, '.agents/skills/harness-optimize/SKILL.md'))).toBe(true);
-    expect(readFileSync(join(repo.dir, '.agents/hooks.json'), 'utf8')).toContain('continuationActive');
+    const hooksRaw = readFileSync(join(repo.dir, '.agents/hooks.json'), 'utf8');
+    expect(hooksRaw).toContain('continuationActive');
+
+    // Execute generated Stop hook command to prove shell quoting is valid
+    const parsedHooks: unknown = JSON.parse(hooksRaw);
+    const verifyStop =
+      typeof parsedHooks === 'object' && parsedHooks !== null && 'verify-stop' in parsedHooks
+        ? parsedHooks['verify-stop']
+        : null;
+    const stopList =
+      typeof verifyStop === 'object' && verifyStop !== null && 'Stop' in verifyStop && Array.isArray(verifyStop.Stop)
+        ? verifyStop.Stop
+        : [];
+    const firstStop: unknown = stopList[0];
+    const stopCmd =
+      typeof firstStop === 'object' && firstStop !== null && 'command' in firstStop && typeof firstStop.command === 'string'
+        ? firstStop.command
+        : '';
+    expect(stopCmd.length).toBeGreaterThan(0);
+    const execResult = spawnSync(stopCmd, {
+      cwd: repo.dir,
+      shell: true,
+      input: JSON.stringify({ continuationActive: true }),
+      encoding: 'utf8',
+    });
+    expect(execResult.status).toBe(0);
+    expect(JSON.parse(execResult.stdout.trim())).toEqual({ decision: 'allow' });
 
     const reAudit = auditRepo(repo.dir);
     const hooks = reAudit.checks.find((c) => c.id === 'harness.hooks')!;
