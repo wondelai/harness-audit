@@ -62,10 +62,11 @@
     "lint:fix": "oxlint --fix",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "npm run lint && npm run typecheck && npm run build && npm test",
-    "release:dry-run": "npm run verify && node scripts/publish.mjs --dry-run",
-    "release:publish": "npm run verify && node scripts/publish.mjs && node scripts/publish.mjs --check"
+    "verify": "bun run lint && bun run typecheck && bun run build && bun run test",
+    "release:dry-run": "bun run verify && node scripts/publish.mjs --dry-run",
+    "release:publish": "bun run verify && node scripts/publish.mjs && node scripts/publish.mjs --check"
   },
+  "packageManager": "bun@1.5.0",
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",
     "@types/node": "^22.15.0",

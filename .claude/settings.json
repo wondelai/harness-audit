@@ -2,15 +2,16 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(npm run verify:*)",
-      "Bash(npm run typecheck:*)",
-      "Bash(npm run build:*)",
-      "Bash(npm test:*)",
-      "Bash(npx vitest run:*)",
+      "Bash(bun run verify:*)",
+      "Bash(bun run typecheck:*)",
+      "Bash(bun run build:*)",
+      "Bash(bun run test:*)",
+      "Bash(bun test:*)",
       "Bash(node dist/cli.js:*)"
     ],
     "deny": [
       "Bash(npm publish:*)",
+      "Bash(bun run release:publish:*)",
       "Bash(npm run release:publish:*)",
       "Bash(node scripts/publish.mjs:*)",
       "Bash(git push --force:*)",

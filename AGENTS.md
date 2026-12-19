@@ -10,12 +10,12 @@ same version.
 The package runs on Node >= 20, but developing it needs Node 22.18+ (or 24+): `oxlint.config.ts` loads only there.
 
 ```bash
-npm ci
-npm run verify       # lint + typecheck + build + tests: the gate, run it before you finish
-npm run lint         # oxlint with @cloudflare/oxlint-config (oxlint.config.ts); --fix applies the safe fixes only
-npm run typecheck    # tsc --noEmit for src/, tsc -p tests for the tests
-npm run build        # esbuild bundles into dist/, then tsc emits the .d.ts files
-npm test             # vitest; the CLI tests run the built dist/cli.js, so build first
+bun install --frozen-lockfile
+bun run verify       # lint + typecheck + build + tests: the gate, run it before you finish
+bun run lint         # oxlint with @cloudflare/oxlint-config (oxlint.config.ts); --fix applies the safe fixes only
+bun run typecheck    # tsc --noEmit for src/, tsc -p tests for the tests
+bun run build        # esbuild bundles into dist/, then tsc emits the .d.ts files
+bun run test         # vitest; the CLI tests run the built dist/cli.js, so build first
 ```
 
 Try a change on a real repository: `node dist/cli.js /path/to/repo` (add `--verbose`, `--format json`,
@@ -59,6 +59,6 @@ through `.github/workflows/release.yml` (which also accepts manual `v*` tags and
 
 1. `scripts/auto-version.mjs` checks npm for both `@wondelai/harness-audit` and `harness-audit`:
    - If the `package.json` version is not yet on npm (for example, bumped in the PR), it releases that exact version.
-   - If both packages already have that version on npm and new commits landed since `v<version>`, it computes the next semver version from Conventional Commits (`feat:` → minor, `fix:`/`chore:` → patch), updates `package.json` + `package-lock.json`, commits `chore(release): vX.Y.Z`, and pushes both commit and tag `vX.Y.Z` to `main`.
-2. After resolving the version, the workflow runs `npm run verify` (baking `TOOL_VERSION` into `dist/cli.js`), publishes the build under both names with `scripts/publish.mjs` (npm OIDC trusted publishing, no token), waits until `npx harness-audit@X --version` and `npx @wondelai/harness-audit@X --version` both print `X`, and creates the GitHub release.
-3. Add `[skip release]` to a commit subject only when a `main` change should not publish a new npm version. `npm run release:dry-run` previews what would be uploaded without uploading.
+   - If both packages already have that version on npm and new commits landed since `v<version>`, it computes the next semver version from Conventional Commits (`feat:` → minor, `fix:`/`chore:` → patch), updates `package.json`, commits `chore(release): vX.Y.Z`, and pushes both commit and tag `vX.Y.Z` to `main`.
+2. After resolving the version, the workflow runs `bun run verify` (baking `TOOL_VERSION` into `dist/cli.js`), publishes the build under both names with `scripts/publish.mjs` (npm OIDC trusted publishing, no token), waits until `npx harness-audit@X --version` and `npx @wondelai/harness-audit@X --version` both print `X`, and creates the GitHub release.
+3. Add `[skip release]` to a commit subject only when a `main` change should not publish a new npm version. `bun run release:dry-run` previews what would be uploaded without uploading.
