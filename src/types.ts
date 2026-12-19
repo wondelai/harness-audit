@@ -22,14 +22,14 @@ export type OutputFormat = 'terminal' | 'md' | 'html' | 'json';
 
 export type SupportedTool = 'claude-code' | 'cursor' | 'codex' | 'agy' | 'opencode';
 
-export type CliCommand =
-  | 'audit'
-  | 'init'
+export type ExtractedPromptEvalCommand =
   | 'prompt-audit'
   | 'cost-optimize'
   | 'latency-optimize'
   | 'build-eval'
   | 'hillclimb';
+
+export type CliCommand = 'audit' | 'init' | ExtractedPromptEvalCommand;
 
 export type DeepProvider = 'auto' | 'anthropic' | 'openai' | 'gemini' | 'claude' | 'codex' | 'agy';
 
@@ -242,168 +242,11 @@ export interface InitResult {
   actions: Array<InitAction>;
 }
 
-export interface PromptAuditIssue {
-  id: string;
-  severity: 'high' | 'medium' | 'low';
-  file: string;
-  line?: number;
-  message: LocalizedText;
-  suggestion: LocalizedText;
-  before?: string;
-  after?: string;
-}
-
-export interface PromptAuditDiff {
-  file: string;
-  unified: string;
-  linesChanged: number;
-}
-
-export interface PromptAuditOptions {
-  lang?: Lang;
-  diff?: boolean;
-  deep?: boolean;
-  provider?: DeepProvider;
-}
-
-export interface PromptAuditReport {
-  command: 'prompt-audit';
-  schemaVersion: '1.0.0';
-  toolVersion: string;
-  auditedAt: string;
-  repoPath: string;
-  repoName: string;
-  lang: Lang;
-  score: number;
-  filesScanned: Array<string>;
-  totalPromptTokensEst: number;
-  issues: Array<PromptAuditIssue>;
-  diffs: Array<PromptAuditDiff>;
-  deepReview?: DeepReviewResult;
-  crossHarnessNote: LocalizedText;
-}
-
-export interface OptimizationLever {
-  id: string;
-  rank: number;
-  impact: 'high' | 'medium' | 'low';
-  estimatedSavings: string;
-  title: LocalizedText;
-  evidence: Array<string>;
-  action: LocalizedText;
-  harnessSupport: Array<string>;
-}
-
-export interface CostOptimizeReport {
-  command: 'cost-optimize';
-  schemaVersion: '1.0.0';
-  toolVersion: string;
-  auditedAt: string;
-  repoPath: string;
-  repoName: string;
-  lang: Lang;
-  score: number;
-  alwaysOnTokensEst: number;
-  alwaysOnBytes: number;
-  alwaysOnFiles: Array<{ file: string; bytes: number; tokensEst: number }>;
-  detectedSdkProviders: Array<string>;
-  levers: Array<OptimizationLever>;
-  modelRoutingPlaybook: LocalizedText;
-}
-
-export interface LatencyOptimizeReport {
-  command: 'latency-optimize';
-  schemaVersion: '1.0.0';
-  toolVersion: string;
-  auditedAt: string;
-  repoPath: string;
-  repoName: string;
-  lang: Lang;
-  score: number;
-  coldStartMcpServers: Array<string>;
-  stopHookCommands: Array<string>;
-  sequentialAwaitFiles: Array<string>;
-  levers: Array<OptimizationLever>;
-}
-
-export interface EvalCase {
-  id: string;
-  split: 'train' | 'test';
-  category: string;
-  prompt: string;
-  expectedChecks: Array<string>;
-  targetFiles?: Array<string>;
-}
-
-export interface BuildEvalOptions {
-  lang?: Lang;
-  write?: boolean;
-  force?: boolean;
-  outDir?: string;
-}
-
-export interface BuildEvalReport {
-  command: 'build-eval';
-  schemaVersion: '1.0.0';
-  toolVersion: string;
-  auditedAt: string;
-  repoPath: string;
-  repoName: string;
-  lang: Lang;
-  dryRun: boolean;
-  written: boolean;
-  trainCount: number;
-  testCount: number;
-  cases: Array<EvalCase>;
-  files: Array<InitAction>;
-  nextCommand: string;
-}
-
-export interface HillclimbOptions {
-  lang?: Lang;
-  evalDir?: string;
-  evalCmd?: string;
-  maxSteps?: number;
-}
-
-export interface HillclimbIteration {
-  step: number;
-  label: string;
-  trainScore: number;
-  testScore: number;
-  accepted: boolean;
+export interface PromptEvalBridgeNotice {
+  movedToPackage: '@wondelai/prompt-eval';
+  unscopedPackage: 'prompt-eval';
+  legacyCommand: ExtractedPromptEvalCommand;
+  equivalentCommand: string;
+  docsUrl: string;
   reason: string;
-  durationMs: number;
 }
-
-export interface HillclimbReport {
-  command: 'hillclimb';
-  schemaVersion: '1.0.0';
-  toolVersion: string;
-  auditedAt: string;
-  repoPath: string;
-  repoName: string;
-  lang: Lang;
-  evalReady: boolean;
-  headroomPct: number;
-  trainCount: number;
-  testCount: number;
-  baselineTrainScore?: number;
-  baselineTestScore?: number;
-  bestTrainScore?: number;
-  bestTestScore?: number;
-  iterations: Array<HillclimbIteration>;
-  warnings: Array<LocalizedText>;
-  harnessRunbooks: {
-    claudeCode: string;
-    antigravity: string;
-    codex: string;
-  };
-}
-
-export type OptimizerReport =
-  | PromptAuditReport
-  | CostOptimizeReport
-  | LatencyOptimizeReport
-  | BuildEvalReport
-  | HillclimbReport;

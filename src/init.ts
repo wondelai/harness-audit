@@ -166,21 +166,25 @@ function buildAgyHooksJson(ctx: RepoContext): string {
 function buildHarnessOptimizeSkill(): string {
   return `---
 name: harness-optimize
-description: Run cross-harness prompt-audit, harness-audit, cost-optimize, latency-optimize, build-eval, and hillclimb workflows across Claude Code, Codex, and Antigravity (agy).
+description: Audit repository coding-agent harnesses with npx harness-audit and optimize application LLM prompts/evals with npx prompt-eval across Claude Code, Codex, and Antigravity (agy).
 ---
 
-# Harness & Prompt Optimization Workflow
+# Repository Harness vs Application LLM Prompt Eval Split
 
-Use \`npx @wondelai/harness-audit\` to inspect, evaluate, and iteratively improve this repository's agent harness and prompts across Claude Code, OpenAI Codex, Google Antigravity (\`agy\`), and Cursor.
+Keep repository coding-agent hygiene and application LLM prompt evaluation cleanly separated:
 
-## Six Workflows (Cross-Model Parity with \`/claude-api\`)
+## 1. Repository Coding-Agent Harness (\`npx harness-audit\`)
 
-1. \`npx harness-audit\` — 30-check 6-station Autonomy Ladder audit (L0–L5).
-2. \`npx harness-audit prompt-audit --diff\` — Static prompt & instruction audit with safe unified diff previews.
-3. \`npx harness-audit cost-optimize\` — Ranked token/cost reduction plan (caching, progressive disclosure, Plan→Execute routing, effort tuning, 50% Batch APIs).
-4. \`npx harness-audit latency-optimize\` — TTFT, MCP cold-start, Stop-hook, and sequential LLM waterfall audit.
-5. \`npx harness-audit build-eval --write\` — Scaffolds a 70/30 \`train\`/\`test\` holdout eval suite (\`evals/cases.jsonl\` + \`evals/run-eval.mjs\`).
-6. \`npx harness-audit hillclimb\` — Single-variable iterative improvement loop gated on held-out \`test\` score (rejects regressions).
+1. \`npx harness-audit\` — 30-check 6-station Autonomy Ladder audit (L0–L5: Intent, Harness, Loop, Graph, Verification, Release).
+2. \`npx harness-audit --deep --provider agy\` (or \`claude\` / \`codex\`) — Qualitative architecture & instruction review.
+3. \`npx harness-audit init --tools claude-code,codex,agy\` — Scaffolds \`AGENTS.md\`, \`GEMINI.md\`, \`.agents/hooks.json\`, and testing rules.
+
+## 2. Application LLM Prompts, Cost, Latency & Evals (\`npx prompt-eval\`)
+
+1. \`npx prompt-eval audit --diff\` — Prompt injection boundaries, native \`json_schema\`/\`responseSchema\`, prefix caching, and read-only unified diffs.
+2. \`npx prompt-eval cost\` — Prefix caching, Batch API (-50%), reasoning effort, and frontier→executor/Jev routing.
+3. \`npx prompt-eval latency\` — Sequential \`for..await\` LLM waterfalls, blocking non-streaming routes, and TTFT prefixes.
+4. \`npx prompt-eval build-eval --write && npx prompt-eval hillclimb\` — 70/30 \`train\`/\`test\` eval harness + single-variable hillclimbing gated on held-out \`test\` score.
 `;
 }
 

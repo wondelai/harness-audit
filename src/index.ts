@@ -20,13 +20,10 @@ export { INTERVIEW_QUESTIONS, runInteractiveInterview, scoreInterview } from './
 export { buildDeepPromptPayload, invokeDeepReviewPrompt, runDeepReview } from './deep.js';
 export { generateFixPrompt } from './prompt-gen.js';
 export {
-  renderOptimizerReport,
-  runBuildEval,
-  runCostOptimize,
-  runHillclimb,
-  runLatencyOptimize,
-  runPromptAudit,
-} from './optimizers/index.js';
+  buildPromptEvalNotice,
+  mapToPromptEvalSubcommand,
+  renderPromptEvalNotice,
+} from './prompt-eval-bridge.js';
 export { renderHtml, renderJson, renderMarkdown, renderReport, renderTerminal } from './renderers/index.js';
 export { TOOL_VERSION, STATIONS, LEVELS, docsUrl } from './i18n.js';
 export type * from './types.js';
