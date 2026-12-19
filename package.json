@@ -60,9 +60,9 @@
     "typecheck": "tsc --noEmit && tsc -p tests",
     "lint": "bun lint",
     "lint:fix": "bun lint --no-script --fix",
-    "test": "bun test --parallel --timeout=15000",
+    "test": "bun run build && bun test --parallel --timeout=15000",
     "test:watch": "bun test --watch --timeout=15000",
-    "verify": "bun run lint && bun run typecheck && bun run build && bun run test",
+    "verify": "bun run lint && bun run typecheck && bun run test",
     "release:dry-run": "bun run verify && node scripts/publish.mjs --dry-run",
     "release:publish": "bun run verify && node scripts/publish.mjs && node scripts/publish.mjs --check"
   },
