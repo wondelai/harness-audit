@@ -4,14 +4,29 @@ import { runDeepReview } from './deep.js';
 import { RepoContext } from './fs-scanner.js';
 import { TOOL_VERSION, UI } from './i18n.js';
 import { auditRepo } from './index.js';
-import { initHarness } from './init.js';
+import { initHarness, normalizeToolName } from './init.js';
 import { runInteractiveInterview } from './interview.js';
+import {
+  renderOptimizerReport,
+  runBuildEval,
+  runCostOptimize,
+  runHillclimb,
+  runLatencyOptimize,
+  runPromptAudit,
+} from './optimizers/index.js';
 import { generateFixPrompt } from './prompt-gen.js';
 import { renderReport } from './renderers/index.js';
-import type { InterviewRole, Lang, OutputFormat, SupportedTool } from './types.js';
+import type {
+  CliCommand,
+  DeepProvider,
+  InterviewRole,
+  Lang,
+  OutputFormat,
+  SupportedTool,
+} from './types.js';
 
 interface ParsedArgs {
-  command: 'audit' | 'init';
+  command: CliCommand;
   targetPath: string;
   format: OutputFormat;
   out?: string;
@@ -22,13 +37,33 @@ interface ParsedArgs {
   interview: boolean;
   role: InterviewRole;
   deep: boolean;
+  provider: DeepProvider;
   prompt: boolean;
+  diff: boolean;
+  write: boolean;
+  evalCmd?: string;
+  evalDir?: string;
+  maxSteps?: number;
   dryRun: boolean;
   force: boolean;
   verbose: boolean;
   tools?: Array<SupportedTool>;
   help: boolean;
   version: boolean;
+}
+
+const VALID_PROVIDERS: ReadonlySet<string> = new Set([
+  'auto',
+  'anthropic',
+  'openai',
+  'gemini',
+  'claude',
+  'codex',
+  'agy',
+]);
+
+function isDeepProvider(val: string | undefined): val is DeepProvider {
+  return typeof val === 'string' && VALID_PROVIDERS.has(val);
 }
 
 function parseArgs(argv: Array<string>): ParsedArgs {
@@ -42,7 +77,10 @@ function parseArgs(argv: Array<string>): ParsedArgs {
     interview: false,
     role: 'dev',
     deep: false,
+    provider: 'auto',
     prompt: false,
+    diff: true,
+    write: false,
     dryRun: false,
     force: false,
     verbose: false,
@@ -68,6 +106,12 @@ function parseArgs(argv: Array<string>): ParsedArgs {
       args.deep = true;
     } else if (token === '--prompt') {
       args.prompt = true;
+    } else if (token === '--diff') {
+      args.diff = true;
+    } else if (token === '--no-diff') {
+      args.diff = false;
+    } else if (token === '--write') {
+      args.write = true;
     } else if (token === '--dry-run') {
       args.dryRun = true;
     } else if (token === '--force') {
@@ -92,6 +136,29 @@ function parseArgs(argv: Array<string>): ParsedArgs {
       } else {
         throw new Error(`Invalid --lang value: ${val}. Expected en | pl.`);
       }
+    } else if (token === '--provider' || token.startsWith('--provider=')) {
+      const val = token.includes('=') ? token.split('=')[1] : argv[++i];
+      const normalized = val === 'antigravity' ? 'agy' : val;
+      if (isDeepProvider(normalized)) {
+        args.provider = normalized;
+      } else {
+        throw new Error(`Invalid --provider value: ${val}. Expected auto | anthropic | openai | gemini | claude | codex | agy.`);
+      }
+    } else if (token === '--eval-cmd' || token.startsWith('--eval-cmd=')) {
+      const val = token.includes('=') ? token.slice(token.indexOf('=') + 1) : argv[++i];
+      if (!val) {throw new Error('Missing value for --eval-cmd');}
+      args.evalCmd = val;
+    } else if (token === '--eval-dir' || token.startsWith('--eval-dir=')) {
+      const val = token.includes('=') ? token.split('=')[1] : argv[++i];
+      if (!val) {throw new Error('Missing value for --eval-dir');}
+      args.evalDir = val;
+    } else if (token === '--max-steps' || token.startsWith('--max-steps=')) {
+      const val = token.includes('=') ? token.split('=')[1] : argv[++i];
+      const num = Number(val);
+      if (!Number.isInteger(num) || num < 1 || num > 20) {
+        throw new Error(`Invalid --max-steps value: ${val}. Expected integer 1–20.`);
+      }
+      args.maxSteps = num;
     } else if (token === '--min-score' || token.startsWith('--min-score=')) {
       const val = token.includes('=') ? token.split('=')[1] : argv[++i];
       const num = Number(val);
@@ -112,10 +179,11 @@ function parseArgs(argv: Array<string>): ParsedArgs {
       const list = val.split(',').map((s) => s.trim()).filter(Boolean);
       const valid: Array<SupportedTool> = [];
       for (const item of list) {
-        if (item === 'claude-code' || item === 'cursor' || item === 'codex') {
-          valid.push(item);
+        const normalized = normalizeToolName(item);
+        if (normalized) {
+          if (!valid.includes(normalized)) {valid.push(normalized);}
         } else {
-          throw new Error(`Invalid tool in --tools: ${item}. Expected claude-code, cursor, codex.`);
+          throw new Error(`Invalid tool in --tools: ${item}. Expected claude-code, cursor, codex, agy (antigravity), opencode.`);
         }
       }
       args.tools = valid;
@@ -126,14 +194,38 @@ function parseArgs(argv: Array<string>): ParsedArgs {
     }
   }
 
-  if (positional[0] === 'init') {
-    args.command = 'init';
+  const first = positional[0];
+  if (
+    first === 'init' ||
+    first === 'prompt-audit' ||
+    first === 'cost-optimize' ||
+    first === 'latency-optimize' ||
+    first === 'build-eval' ||
+    first === 'hillclimb'
+  ) {
+    args.command = first;
     args.targetPath = positional[1] ?? '.';
-  } else if (positional[0]) {
-    args.targetPath = positional[0];
+  } else if (first === 'harness-audit') {
+    args.command = 'audit';
+    args.targetPath = positional[1] ?? '.';
+  } else if (first) {
+    args.targetPath = first;
   }
 
   return args;
+}
+
+function emitOutput(output: string, out: string | undefined, ci: boolean): void {
+  if (out) {
+    const outPath = resolve(out);
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, output, 'utf8');
+    if (!ci) {
+      process.stderr.write(`Wrote report to ${outPath}\n`);
+    }
+  } else {
+    process.stdout.write(output);
+  }
 }
 
 async function main(): Promise<void> {
@@ -176,6 +268,54 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (args.command === 'prompt-audit') {
+    const report = await runPromptAudit(args.targetPath, {
+      lang: args.lang,
+      diff: args.diff,
+      deep: args.deep,
+      provider: args.provider,
+    });
+    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
+    if (args.minScore !== undefined && report.score < args.minScore) {process.exitCode = 1;}
+    return;
+  }
+
+  if (args.command === 'cost-optimize') {
+    const report = runCostOptimize(args.targetPath, args.lang);
+    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
+    if (args.minScore !== undefined && report.score < args.minScore) {process.exitCode = 1;}
+    return;
+  }
+
+  if (args.command === 'latency-optimize') {
+    const report = runLatencyOptimize(args.targetPath, args.lang);
+    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
+    if (args.minScore !== undefined && report.score < args.minScore) {process.exitCode = 1;}
+    return;
+  }
+
+  if (args.command === 'build-eval') {
+    const report = runBuildEval(args.targetPath, {
+      lang: args.lang,
+      write: args.write && !args.dryRun,
+      force: args.force,
+      outDir: args.evalDir,
+    });
+    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
+    return;
+  }
+
+  if (args.command === 'hillclimb') {
+    const report = await runHillclimb(args.targetPath, {
+      lang: args.lang,
+      evalDir: args.evalDir,
+      evalCmd: args.evalCmd,
+      maxSteps: args.maxSteps,
+    });
+    emitOutput(renderOptimizerReport(report, args.format, args.lang), args.out, args.ci);
+    return;
+  }
+
   // Default: audit command
   const interviewResult = args.interview
     ? await runInteractiveInterview(args.role, args.lang)
@@ -189,7 +329,7 @@ async function main(): Promise<void> {
 
   if (args.deep) {
     const ctx = new RepoContext(args.targetPath);
-    const deepResult = await runDeepReview(ctx, report.checks, args.lang);
+    const deepResult = await runDeepReview(ctx, report.checks, args.lang, process.env, args.provider);
     report = { ...report, deepReview: deepResult };
   }
 
@@ -202,16 +342,7 @@ async function main(): Promise<void> {
         verbose: args.verbose,
       });
 
-  if (args.out) {
-    const outPath = resolve(args.out);
-    mkdirSync(dirname(outPath), { recursive: true });
-    writeFileSync(outPath, output, 'utf8');
-    if (!args.ci) {
-      process.stderr.write(`Wrote report to ${outPath}\n`);
-    }
-  } else {
-    process.stdout.write(output);
-  }
+  emitOutput(output, args.out, args.ci);
 
   if (args.minScore !== undefined && report.overallScore < args.minScore) {
     process.exitCode = 1;

@@ -12,7 +12,7 @@ function hasDevServer(ctx: RepoContext): boolean {
 
 export function runGraphChecks(ctx: RepoContext): Array<CheckResult> {
   const results: Array<CheckResult> = [];
-  const brief = `${ctx.readText('AGENTS.md') ?? ''}\n${ctx.readText('CLAUDE.md') ?? ''}`;
+  const brief = `${ctx.readText('AGENTS.md') ?? ''}\n${ctx.readText('CLAUDE.md') ?? ''}\n${ctx.readText('GEMINI.md') ?? ''}`;
 
   // 1. graph.worktree-isolation
   {
@@ -27,13 +27,15 @@ export function runGraphChecks(ctx: RepoContext): Array<CheckResult> {
     const sharesOneTree =
       /\b(?:same|one|single|shared)\s+(?:git\s+)?worktree\b/i.test(brief) &&
       !/\b(?:own|separate|dedicated|new|fresh|isolated|per[- ]task)\s+(?:git\s+)?worktree|git worktree add|--worktree\b|\bbin\/wt\b/i.test(brief);
-    const briefMentionsWorktree = /\bworktree\b/i.test(brief) && !sharesOneTree;
+    const agyWorkspaceIsolation = /\bworkspace\s*:\s*["'](?:share|branch)["']/i.test(brief);
+    const briefMentionsWorktree = (/\bworktree\b/i.test(brief) && !sharesOneTree) || agyWorkspaceIsolation;
 
     const evidence: Array<string> = [];
     if (wtScripts.length > 0) {evidence.push(`Worktree tooling: ${wtScripts.join(', ')}`);}
     if (pkgScripts.length > 0) {evidence.push(`Package scripts: ${pkgScripts.join(', ')}`);}
     if (wtLocalOnly.length > 0) {evidence.push(`Not committed yet, so no other checkout has it: ${wtLocalOnly.join(', ')}`);}
-    if (briefMentionsWorktree) {evidence.push('Worktree workflow documented in root instructions');}
+    if (agyWorkspaceIsolation) {evidence.push('Antigravity workspace isolation (`workspace: "share"|"branch"`) documented in root instructions');}
+    else if (briefMentionsWorktree) {evidence.push('Worktree workflow documented in root instructions');}
     if (sharesOneTree) {evidence.push('The brief has several agents work in the same worktree: their edits, builds and test runs share one directory');}
 
     // Two agents in one tree collide hardest on ports and local state. A repository with neither
@@ -191,7 +193,9 @@ export function runGraphChecks(ctx: RepoContext): Array<CheckResult> {
   // 3. graph.subagent-definitions
   {
     const agentFiles = ctx.findFiles((f) =>
-      /^(\.claude|\.cursor|\.codex)\/agents\/.+\.md$/i.test(f) ||
+      /^(\.claude|\.cursor|\.codex|\.agents|\.gemini)\/agents\/.+\.md$/i.test(f) ||
+      /^\.agents\/plugins\/[^/]+\/plugin\.json$/.test(f) ||
+      f === '.agents/plugins.json' ||
       /^\.factory\//.test(f) ||
       f === 'loops.yaml' ||
       f === 'loops.yml',

@@ -62,30 +62,37 @@ export function runIntentChecks(ctx: RepoContext): Array<CheckResult> {
 
   const hasAgentsMd = ctx.hasFile('AGENTS.md');
   const hasClaudeMd = ctx.hasFile('CLAUDE.md');
+  const hasGeminiMd = ctx.hasFile('GEMINI.md');
   const hasCopilot = ctx.hasFile('.github/copilot-instructions.md');
   const hasLegacyCursorRules = ctx.hasFile('.cursorrules');
   const cursorMdcFiles = ctx.findFiles((f) => /^\.cursor\/rules\/.+\.mdc$/.test(f));
   // A README inside .cursor/rules documents the folder; it was never meant to be a rule.
   const cursorPlainMdFiles = ctx.findFiles((f) => /^\.cursor\/rules\/.+\.md$/.test(f) && !/(^|\/)readme\.md$/i.test(f));
   const claudeRuleFiles = ctx.findFiles((f) => /^\.claude\/rules\/.+\.md$/.test(f));
+  const agyRuleFiles = ctx.findFiles((f) => /^\.agents\/rules\/.+\.md$/.test(f));
+  const hasAgyRulesJson = ctx.hasFile('.agents/rules.json');
 
   // CLAUDE.md -> AGENTS.md (or the reverse) is one file under two names.
   const claudeLink = hasClaudeMd ? ctx.linkTarget('CLAUDE.md') : undefined;
   const agentsLink = hasAgentsMd ? ctx.linkTarget('AGENTS.md') : undefined;
+  const geminiLink = hasGeminiMd ? ctx.linkTarget('GEMINI.md') : undefined;
   const sameFile = claudeLink === 'AGENTS.md' || agentsLink === 'CLAUDE.md';
   // On this machine but ignored by git: the author has a brief, a teammate or a CI agent does not.
-  const localOnlyBriefs = ['AGENTS.md', 'CLAUDE.md'].filter((f) => ctx.isLocalOnly(f));
+  const localOnlyBriefs = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'].filter((f) => ctx.isLocalOnly(f));
 
   // 1. intent.instructions-file
   {
     const found: Array<string> = [];
     if (hasAgentsMd) {found.push(named('AGENTS.md', agentsLink));}
     if (hasClaudeMd) {found.push(named('CLAUDE.md', claudeLink));}
+    if (hasGeminiMd) {found.push(named('GEMINI.md', geminiLink));}
     for (const f of localOnlyBriefs) {
       found.push(`${f} exists on this machine but git ignores it — teammates and CI agents never see it`);
     }
     if (cursorMdcFiles.length > 0) {found.push(`.cursor/rules/*.mdc (${cursorMdcFiles.length})`);}
     if (claudeRuleFiles.length > 0) {found.push(`.claude/rules/*.md (${claudeRuleFiles.length})`);}
+    if (agyRuleFiles.length > 0) {found.push(`.agents/rules/*.md (${agyRuleFiles.length})`);}
+    if (hasAgyRulesJson) {found.push('.agents/rules.json');}
     if (hasCopilot) {found.push('.github/copilot-instructions.md');}
     if (hasLegacyCursorRules) {found.push('.cursorrules (undocumented legacy format)');}
     if (cursorPlainMdFiles.length > 0) {
@@ -105,19 +112,19 @@ export function runIntentChecks(ctx: RepoContext): Array<CheckResult> {
       const applies = /alwaysApply:\s*true/.test(front) || /globs:[ \t]*\S/.test(front);
       return applies && grounded(body);
     });
-    const genericMdcOnly = cursorMdcFiles.length > 0 && applicableMdc.length === 0 && !hasAgentsMd && !hasClaudeMd && !hasCopilot;
+    const genericMdcOnly = cursorMdcFiles.length > 0 && applicableMdc.length === 0 && !hasAgentsMd && !hasClaudeMd && !hasGeminiMd && !hasCopilot;
     if (genericMdcOnly) {
       found.push(`${cursorMdcFiles.join(', ')}: generic rule (no \`alwaysApply\`/\`globs\`, or it names no path or script of this repository) — not a project brief`);
     }
-    const hasPrimary = hasAgentsMd || hasClaudeMd || applicableMdc.length > 0 || hasCopilot;
+    const hasPrimary = hasAgentsMd || hasClaudeMd || hasGeminiMd || applicableMdc.length > 0 || hasCopilot;
     let status: CheckResult['status'] = 'fail';
     if (hasPrimary && cursorPlainMdFiles.length === 0 && !hasLegacyCursorRules) {
       status = 'pass';
-    } else if (hasPrimary || hasLegacyCursorRules || claudeRuleFiles.length > 0 || localOnlyBriefs.length > 0) {
+    } else if (hasPrimary || hasLegacyCursorRules || claudeRuleFiles.length > 0 || agyRuleFiles.length > 0 || hasAgyRulesJson || localOnlyBriefs.length > 0) {
       status = 'warn';
     }
     // The brief exists but is not committed: no other checkout, and no CI agent, has it yet.
-    const uncommittedBriefs = ['AGENTS.md', 'CLAUDE.md'].filter((f) => ctx.hasFile(f) && ctx.isTracked(f) === false);
+    const uncommittedBriefs = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'].filter((f) => ctx.hasFile(f) && ctx.isTracked(f) === false);
     if (uncommittedBriefs.length > 0) {
       found.push(`${uncommittedBriefs.join(', ')} not committed yet`);
       if (status === 'pass') {status = 'warn';}
@@ -159,10 +166,13 @@ export function runIntentChecks(ctx: RepoContext): Array<CheckResult> {
   {
     const agentsText = hasAgentsMd ? (ctx.readText('AGENTS.md') ?? '') : '';
     const claudeText = hasClaudeMd ? (ctx.readText('CLAUDE.md') ?? '') : '';
+    const geminiText = hasGeminiMd ? (ctx.readText('GEMINI.md') ?? '') : '';
     const agentsLines = countLines(agentsText);
     const claudeLines = countLines(claudeText);
+    const geminiLines = countLines(geminiText);
+    const geminiDuplicated = hasGeminiMd && (hasAgentsMd || hasClaudeMd) && !ctx.brief.geminiPointer && geminiLines > 35;
 
-    if (!hasAgentsMd && !hasClaudeMd) {
+    if (!hasAgentsMd && !hasClaudeMd && !hasGeminiMd) {
       results.push({
         id: 'intent.single-source',
         station: 'intent',
@@ -173,14 +183,62 @@ export function runIntentChecks(ctx: RepoContext): Array<CheckResult> {
           en: 'Single source of truth for agent instructions',
           pl: 'Jedno źródło prawdy dla instrukcji agentów',
         },
-        evidence: ['Not applicable yet: no root AGENTS.md or CLAUDE.md (counted once, under intent.instructions-file)'],
+        evidence: ['Not applicable yet: no root AGENTS.md, CLAUDE.md, or GEMINI.md (counted once, under intent.instructions-file)'],
         why: {
-          en: 'Cross-tool teams need one canonical instruction file so Codex, Cursor, and Claude Code never follow contradicting rules.',
-          pl: 'Zespoły pracujące wieloma narzędziami potrzebują jednego kanonicznego pliku instrukcji, aby Codex, Cursor i Claude Code nie dostawały sprzecznych zasad.',
+          en: 'Cross-tool teams need one canonical instruction file so Codex, Cursor, Antigravity, and Claude Code never follow contradicting rules.',
+          pl: 'Zespoły pracujące wieloma narzędziami potrzebują jednego kanonicznego pliku instrukcji, aby Codex, Cursor, Antigravity i Claude Code nie dostawały sprzecznych zasad.',
         },
         fix: {
-          en: 'Create AGENTS.md as the single canonical brief and add a 1-line CLAUDE.md containing `@AGENTS.md`.',
-          pl: 'Utwórz AGENTS.md jako jedno kanoniczne źródło i dodaj 1-liniowy plik CLAUDE.md zawierający `@AGENTS.md`.',
+          en: 'Create AGENTS.md as the single canonical brief and add thin adapters (`CLAUDE.md` containing `@AGENTS.md`, optional `GEMINI.md` pointing to `AGENTS.md`).',
+          pl: 'Utwórz AGENTS.md jako jedno kanoniczne źródło i dodaj cienkie adaptery (`CLAUDE.md` zawierający `@AGENTS.md`, opcjonalnie `GEMINI.md` wskazujący na `AGENTS.md`).',
+        },
+        docsPath: 'workflows/harness/agent-ready-codebase/',
+      });
+    } else if (!hasAgentsMd && !hasClaudeMd && hasGeminiMd) {
+      results.push({
+        id: 'intent.single-source',
+        station: 'intent',
+        weight: 20,
+        status: 'warn',
+        severity: 'low',
+        title: {
+          en: 'Single source of truth for agent instructions',
+          pl: 'Jedno źródło prawdy dla instrukcji agentów',
+        },
+        evidence: [
+          `Only ${named('GEMINI.md', geminiLink)} (${geminiLines} lines) found — Antigravity reads AGENTS.md natively too, while Codex and Cursor ignore GEMINI.md`,
+        ],
+        why: {
+          en: 'Putting shared instructions only in GEMINI.md leaves Claude Code, Codex, and Cursor users without project context.',
+          pl: 'Umieszczenie wspólnych instrukcji wyłącznie w GEMINI.md pozbawia użytkowników Claude Code, Codexa i Cursora kontekstu projektu.',
+        },
+        fix: {
+          en: 'Move shared rules into AGENTS.md (read natively by Antigravity, Codex, and Cursor) and keep GEMINI.md as a short Antigravity-only adapter.',
+          pl: 'Przenieś wspólne zasady do AGENTS.md (czytanego natywnie przez Antigravity, Codexa i Cursora) i zostaw GEMINI.md jako krótki adapter dla Antigravity.',
+        },
+        docsPath: 'workflows/harness/agent-ready-codebase/',
+      });
+    } else if (geminiDuplicated) {
+      results.push({
+        id: 'intent.single-source',
+        station: 'intent',
+        weight: 20,
+        status: 'fail',
+        severity: 'high',
+        title: {
+          en: 'Single source of truth for agent instructions',
+          pl: 'Jedno źródło prawdy dla instrukcji agentów',
+        },
+        evidence: [
+          `Policy by duplication: GEMINI.md (${geminiLines} lines) duplicates root rules alongside ${hasAgentsMd ? `AGENTS.md (${agentsLines} lines)` : `CLAUDE.md (${claudeLines} lines)`} without pointing to it`,
+        ],
+        why: {
+          en: 'Antigravity reads both AGENTS.md and GEMINI.md; maintaining two long root briefs wastes the 20,000-token rule budget and causes silent drift.',
+          pl: 'Antigravity czyta zarówno AGENTS.md, jak i GEMINI.md; utrzymywanie dwóch długich plików marnuje budżet 20 000 tokenów i powoduje rozjazd zasad.',
+        },
+        fix: {
+          en: 'Consolidate shared rules into AGENTS.md and reduce GEMINI.md to a short Antigravity-only pointer (<= 12 lines) referencing AGENTS.md.',
+          pl: 'Scal wspólne zasady do AGENTS.md i skróć GEMINI.md do krótkiego wskaźnika tylko dla Antigravity (<= 12 linii) odsyłającego do AGENTS.md.',
         },
         docsPath: 'workflows/harness/agent-ready-codebase/',
       });
@@ -411,7 +469,7 @@ export function runIntentChecks(ctx: RepoContext): Array<CheckResult> {
   // 3. intent.instruction-budget
   {
     // The file that holds the brief: behind a pointer, the file it points to.
-    const primaryFile = ctx.brief.pointer?.to ?? ctx.brief.stub?.real ?? (hasAgentsMd ? 'AGENTS.md' : hasClaudeMd ? 'CLAUDE.md' : undefined);
+    const primaryFile = ctx.brief.pointer?.to ?? ctx.brief.stub?.real ?? (hasAgentsMd ? 'AGENTS.md' : hasClaudeMd ? 'CLAUDE.md' : hasGeminiMd ? 'GEMINI.md' : undefined);
     if (!primaryFile) {
       results.push({
         id: 'intent.instruction-budget',
@@ -439,8 +497,11 @@ export function runIntentChecks(ctx: RepoContext): Array<CheckResult> {
       const lines = countLines(text);
       const bytes = Buffer.byteLength(text, 'utf8');
       const fillerHits = BOILERPLATE_PATTERNS.flatMap((p) => (p.regex.test(text) ? [p.label] : []));
+      const agy24kLimit = 24 * 1024;
+      const geminiOversized = ctx.brief.geminiBytes > agy24kLimit;
+      const oversizedAgyRules = agyRuleFiles.filter((rf) => Buffer.byteLength(ctx.readText(rf) ?? '', 'utf8') > agy24kLimit);
 
-      const primaryLink = primaryFile === 'AGENTS.md' ? agentsLink : claudeLink;
+      const primaryLink = primaryFile === 'AGENTS.md' ? agentsLink : primaryFile === 'CLAUDE.md' ? claudeLink : geminiLink;
       const evidence = [`${named(primaryFile, primaryLink)}: ${lines} lines (${(bytes / 1024).toFixed(1)} KiB)`];
       if (fillerHits.length > 0) {
         evidence.push(`Generic filler detected: ${fillerHits.join(', ')}`);
@@ -449,12 +510,18 @@ export function runIntentChecks(ctx: RepoContext): Array<CheckResult> {
         evidence.push(
           primaryFile === 'AGENTS.md'
             ? 'Exceeds Codex default project_doc_max_bytes (32 KiB) — Codex silently drops the tail'
-            : `${(bytes / 1024).toFixed(0)} KiB is loaded into every Claude Code session before the first prompt`,
+            : `${(bytes / 1024).toFixed(0)} KiB is loaded into every agent session before the first prompt`,
         );
+      }
+      if (geminiOversized) {
+        evidence.push(`GEMINI.md is ${(ctx.brief.geminiBytes / 1024).toFixed(1)} KiB — exceeds Antigravity's 24 KiB per-file rule cap`);
+      }
+      if (oversizedAgyRules.length > 0) {
+        evidence.push(`Antigravity rule file(s) exceed 24 KiB per-file cap: ${oversizedAgyRules.join(', ')}`);
       }
 
       let status: CheckResult['status'] = 'pass';
-      if (lines > 350 || bytes > 32 * 1024 || lines < 5) {
+      if (lines > 350 || bytes > 32 * 1024 || lines < 5 || geminiOversized || oversizedAgyRules.length > 0) {
         status = 'fail';
       } else if (lines > 150 || fillerHits.length >= 2) {
         status = 'warn';
@@ -504,9 +571,11 @@ export function runIntentChecks(ctx: RepoContext): Array<CheckResult> {
     const routesToDocs = routedDocs.length >= 3;
     // A Cursor rule is scoped when it has globs (or always applies); without either Cursor never loads it.
     const scopedMdc = cursorMdcFiles.filter((f) => /^---\n[\s\S]*?(?:globs:[ \t]*\S|alwaysApply:[ \t]*true)[\s\S]*?\n---/.test(ctx.readText(f) ?? ''));
-    const totalScoped = scopedMdc.length + claudeRuleFiles.length + nestedBriefs.length + (routesToDocs ? routedDocs.length : 0);
+    const totalScoped = scopedMdc.length + claudeRuleFiles.length + agyRuleFiles.length + (hasAgyRulesJson ? 1 : 0) + nestedBriefs.length + (routesToDocs ? routedDocs.length : 0);
     const evidence: Array<string> = [];
     if (claudeRuleFiles.length > 0) {evidence.push(`.claude/rules/*.md: ${claudeRuleFiles.length}`);}
+    if (agyRuleFiles.length > 0) {evidence.push(`.agents/rules/*.md: ${agyRuleFiles.length}`);}
+    if (hasAgyRulesJson) {evidence.push('.agents/rules.json present');}
     if (scopedMdc.length > 0) {evidence.push(`.cursor/rules/*.mdc with globs: ${scopedMdc.length}`);}
     if (cursorMdcFiles.length > scopedMdc.length) {evidence.push(`${cursorMdcFiles.length - scopedMdc.length} .cursor rule(s) have no \`globs\` and \`alwaysApply: false\`, so Cursor never applies them`);}
     if (nestedBriefs.length > 0) {

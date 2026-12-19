@@ -328,76 +328,98 @@ export const UI = {
     en: `Usage:
   harness-audit [path] [options]
   harness-audit init [path] [options]
+  harness-audit prompt-audit [path] [options]
+  harness-audit cost-optimize [path] [options]
+  harness-audit latency-optimize [path] [options]
+  harness-audit build-eval [path] [options]
+  harness-audit hillclimb [path] [options]
 
-Audit any repository's AI coding agent harness across the 6 Software Factory
-Stations (Intent, Harness, Loop, Graph, Verification, Release) and place it
-on the Autonomy Ladder (Level 0–5).
+Audit and hillclimb any repository's AI coding agent harness across the 6 Software
+Factory Stations (Intent, Harness, Loop, Graph, Verification, Release) and Autonomy
+Ladder (Level 0–5). Works across Claude Code, Codex, Antigravity (agy), Cursor, and
+OpenCode — with cross-harness parity for /claude-api workflows.
 
 Audit options:
   --format <fmt>      Output format: terminal | md | html | json (default: terminal)
   --out <file>        Write output to a file instead of stdout
   --lang <lang>       Language: en | pl (default: en)
   --ci                CI mode: strip decorative banners & promo footer
-  --min-score <N>     Exit with code 1 if overall score < N (0–100)
+  --min-score <N>     Exit with code 1 if score < N (0–100)
   --no-promo          Hide book and team-services next-step links
   --verbose           List passing checks with their evidence too
   --interview         Run interactive 7-question Org & Workflow interview
   --role <role>       Role for interview & guidance: dev | lead | cto (default: dev)
-  --deep              Run optional LLM qualitative pass (uses local claude/codex CLI or API key)
+  --deep              Run optional LLM qualitative pass (claude/codex/agy CLI or API key)
+  --provider <name>   Deep provider: auto | anthropic | openai | gemini | claude | codex | agy
   --prompt            Generate a tailored HARNESS-FIX-PROMPT.md for your coding agent
   --version, -v       Print version
   --help, -h          Print help
 
-Init subcommand options:
-  harness-audit init [path]
-  --dry-run           Print the files init would write, with their content, without writing
-  --force             Overwrite existing files (never overwrites without --force)
-  --tools <list>      Comma-separated: claude-code,cursor,codex (default: all)
-  --lang <lang>       Language: en | pl (default: en)
+Optimization & init options:
+  --diff / --no-diff  Include safe unified diff previews in prompt-audit (default: on)
+  --write             Write evals/cases.jsonl + evals/run-eval.mjs in build-eval (default: dry-run)
+  --eval-cmd <cmd>    Custom eval command returning JSON { trainScore, testScore } for hillclimb
+  --eval-dir <dir>    Directory for eval suite (default: evals)
+  --max-steps <N>     Max single-variable candidate steps in hillclimb (1–20)
+  --dry-run           Preview files without writing
+  --force             Overwrite existing files
+  --tools <list>      Comma-separated: claude-code,cursor,codex,agy,opencode (alias: antigravity)
 
 Examples:
   npx harness-audit
-  npx harness-audit ./my-app --format html --out audit.html
-  npx harness-audit --ci --min-score 70 --format json
-  npx harness-audit --prompt --out HARNESS-FIX-PROMPT.md
-  npx harness-audit init --dry-run --tools claude-code,cursor
+  npx harness-audit prompt-audit --diff
+  npx harness-audit cost-optimize --format md
+  npx harness-audit latency-optimize --format json
+  npx harness-audit build-eval --write && npx harness-audit hillclimb
+  npx harness-audit init --dry-run --tools claude-code,codex,agy
 `,
     pl: `Użycie:
   harness-audit [ścieżka] [opcje]
   harness-audit init [ścieżka] [opcje]
+  harness-audit prompt-audit [ścieżka] [opcje]
+  harness-audit cost-optimize [ścieżka] [opcje]
+  harness-audit latency-optimize [ścieżka] [opcje]
+  harness-audit build-eval [ścieżka] [opcje]
+  harness-audit hillclimb [ścieżka] [opcje]
 
-Przeprowadza audyt uprzęży agentów kodujących (AI coding harness) w repozytorium
-w ramach 6 Stacji Fabryki Oprogramowania (Intencja, Uprząż, Pętla, Graf,
-Weryfikacja, Wydanie) i wyznacza Poziom Autonomii (Poziom 0–5).
+Audytuje i optymalizuje uprząż agentów kodujących AI w repozytorium w ramach
+6 Stacji Fabryki Oprogramowania (Intencja, Uprząż, Pętla, Graf, Weryfikacja,
+Wydanie) i Drabiny Autonomii (Poziom 0–5). Działa z Claude Code, Codex,
+Antigravity (agy), Cursorem i OpenCode (z parytetem dla komend /claude-api).
 
 Opcje audytu:
   --format <fmt>      Format wyjścia: terminal | md | html | json (domyślnie: terminal)
   --out <plik>        Zapisz raport do pliku zamiast na stdout
   --lang <język>      Język raportu: en | pl (domyślnie: en)
   --ci                Tryb CI: ukrywa dekoracyjne banery i stopkę z poleceniami
-  --min-score <N>     Kod wyjścia 1, jeśli wynik ogólny < N (0–100)
+  --min-score <N>     Kod wyjścia 1, jeśli wynik < N (0–100)
   --no-promo          Ukrywa sekcję książek i usług dla zespołów
   --verbose           Pokazuje też zaliczone checki wraz z dowodami
   --interview         Uruchamia interaktywny wywiad (7 pytań o proces i organizację)
   --role <rola>       Rola do wywiadu i rekomendacji: dev | lead | cto (domyślnie: dev)
-  --deep              Opcjonalna analiza jakościowa LLM (lokalne CLI claude/codex lub klucz API)
+  --deep              Opcjonalna analiza jakościowa LLM (CLI claude/codex/agy lub klucz API)
+  --provider <nazwa>  Provider --deep: auto | anthropic | openai | gemini | claude | codex | agy
   --prompt            Generuje dopasowany HARNESS-FIX-PROMPT.md dla Twojego agenta
   --version, -v       Wyświetla wersję
   --help, -h          Wyświetla pomoc
 
-Opcje podkomendy init:
-  harness-audit init [ścieżka]
-  --dry-run           Wypisuje pliki, które init by utworzył, wraz z treścią, bez zapisu
-  --force             Nadpisz istniejące pliki (domyślnie nigdy nie nadpisuje)
-  --tools <lista>     Lista narzędzi: claude-code,cursor,codex (domyślnie: wszystkie)
-  --lang <język>      Język: en | pl (domyślnie: en)
+Opcje optymalizacji i init:
+  --diff / --no-diff  Pokazuje bezpieczne diffy w prompt-audit (domyślnie włączone)
+  --write             Zapisuje evals/cases.jsonl + evals/run-eval.mjs w build-eval
+  --eval-cmd <cmd>    Własna komenda ewaluacji zwracająca JSON { trainScore, testScore }
+  --eval-dir <dir>    Katalog zestawu ewaluacyjnego (domyślnie: evals)
+  --max-steps <N>     Maksymalna liczba jednozmiennych kroków hillclimb (1–20)
+  --dry-run           Podgląd plików bez zapisywania na dysk
+  --force             Nadpisuje istniejące pliki
+  --tools <lista>     Lista narzędzi: claude-code,cursor,codex,agy,opencode (alias: antigravity)
 
 Przykłady:
   npx harness-audit --lang pl
-  npx harness-audit ./projekt --format html --out audyt.html --lang pl
-  npx harness-audit --ci --min-score 70 --format json
-  npx harness-audit --prompt --out HARNESS-FIX-PROMPT.md
-  npx harness-audit init --dry-run --tools claude-code,cursor
+  npx harness-audit prompt-audit --diff --lang pl
+  npx harness-audit cost-optimize --lang pl
+  npx harness-audit latency-optimize --lang pl
+  npx harness-audit build-eval --write && npx harness-audit hillclimb --lang pl
+  npx harness-audit init --dry-run --tools claude-code,codex,agy
 `,
   },
 } as const;

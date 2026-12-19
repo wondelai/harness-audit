@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import type { RepoContext } from './fs-scanner.js';
 import { isJsonObject, parseJson } from './json.js';
 import type { JsonValue } from './json.js';
-import type { CheckResult, DeepFinding, DeepReviewResult, Lang } from './types.js';
+import type { CheckResult, DeepFinding, DeepProvider, DeepReviewResult, Lang } from './types.js';
 
 const MAX_EXCERPT_CHARS = 5000;
 
@@ -37,7 +37,10 @@ export function buildDeepPromptPayload(ctx: RepoContext, checks: Array<CheckResu
 
   if (ctx.hasFile('AGENTS.md')) {addExcerpt('AGENTS.md', 4500);}
   if (ctx.hasFile('CLAUDE.md')) {addExcerpt('CLAUDE.md', 2500);}
+  if (ctx.hasFile('GEMINI.md')) {addExcerpt('GEMINI.md', 2500);}
   if (ctx.hasFile('.claude/settings.json')) {addExcerpt('.claude/settings.json', 2000);}
+  if (ctx.hasFile('.agents/hooks.json')) {addExcerpt('.agents/hooks.json', 2000);}
+  if (ctx.hasFile('.agents/mcp_config.json')) {addExcerpt('.agents/mcp_config.json', 1500);}
   if (ctx.hasFile('.codex/config.toml')) {addExcerpt('.codex/config.toml', 1500);}
 
   // Sample up to 2 test files
@@ -144,11 +147,23 @@ export async function runDeepReview(
   checks: Array<CheckResult>,
   lang: Lang,
   env: NodeJS.ProcessEnv = process.env,
+  provider: DeepProvider = 'auto',
 ): Promise<DeepReviewResult> {
   const { prompt, filesInspected } = buildDeepPromptPayload(ctx, checks, lang);
+  return invokeDeepReviewPrompt(prompt, filesInspected, lang, env, provider);
+}
+
+export async function invokeDeepReviewPrompt(
+  prompt: string,
+  filesInspected: Array<string>,
+  lang: Lang,
+  env: NodeJS.ProcessEnv = process.env,
+  provider: DeepProvider = 'auto',
+): Promise<DeepReviewResult> {
+  const wants = (target: Exclude<DeepProvider, 'auto'>): boolean => provider === 'auto' || provider === target;
 
   // 1. Prefer Anthropic API if key set
-  if (env['ANTHROPIC_API_KEY']) {
+  if (wants('anthropic') && env['ANTHROPIC_API_KEY']) {
     try {
       const model = env['HARNESS_AUDIT_MODEL'] || 'claude-sonnet-4-20250514';
       const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -190,7 +205,7 @@ export async function runDeepReview(
   }
 
   // 2. OpenAI API if key set
-  if (env['OPENAI_API_KEY']) {
+  if (wants('openai') && env['OPENAI_API_KEY']) {
     try {
       const model = env['HARNESS_AUDIT_MODEL'] || 'gpt-4.1-mini';
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -232,7 +247,7 @@ export async function runDeepReview(
   }
 
   // 3. Gemini API if key set
-  if (env['GEMINI_API_KEY']) {
+  if (wants('gemini') && env['GEMINI_API_KEY']) {
     try {
       const model = env['HARNESS_AUDIT_MODEL'] || 'gemini-2.5-flash';
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env['GEMINI_API_KEY'])}`;
@@ -271,7 +286,7 @@ export async function runDeepReview(
   }
 
   // 4. Local `claude` CLI (unless explicitly disabled for testing)
-  if (!env['HARNESS_AUDIT_NO_LOCAL_CLI'] && commandExists('claude')) {
+  if (wants('claude') && !env['HARNESS_AUDIT_NO_LOCAL_CLI'] && commandExists('claude')) {
     try {
       const out = execFileSync('claude', ['-p', prompt, '--tools', ''], {
         encoding: 'utf8',
@@ -300,7 +315,7 @@ export async function runDeepReview(
   }
 
   // 5. Local `codex` CLI
-  if (!env['HARNESS_AUDIT_NO_LOCAL_CLI'] && commandExists('codex')) {
+  if (wants('codex') && !env['HARNESS_AUDIT_NO_LOCAL_CLI'] && commandExists('codex')) {
     try {
       const out = execFileSync('codex', ['exec', '--sandbox', 'read-only', prompt], {
         encoding: 'utf8',
@@ -328,6 +343,39 @@ export async function runDeepReview(
     }
   }
 
+  // 6. Local `agy` (Google Antigravity) or `gemini` CLI
+  if (wants('agy') && !env['HARNESS_AUDIT_NO_LOCAL_CLI']) {
+    for (const bin of ['agy', 'gemini'] as const) {
+      if (!commandExists(bin)) {continue;}
+      try {
+        const out = execFileSync(bin, ['-p', prompt], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 60_000,
+        });
+        const parsed = parseDeepJson(out);
+        const label = bin === 'agy' ? 'local agy CLI' : 'local gemini CLI';
+        if (parsed) {
+          return { provider: label, filesInspected, ...parsed };
+        }
+        return {
+          provider: label,
+          filesInspected,
+          summary: out.trim().slice(0, 600),
+          findings: [],
+        };
+      } catch (error) {
+        return {
+          provider: bin === 'agy' ? 'local agy CLI' : 'local gemini CLI',
+          filesInspected,
+          summary: '',
+          findings: [],
+          error: `Local ${bin} CLI failed: ${error instanceof Error ? error.message : String(error)}`,
+        };
+      }
+    }
+  }
+
   return {
     provider: 'unavailable',
     filesInspected,
@@ -335,7 +383,7 @@ export async function runDeepReview(
     findings: [],
     error:
       lang === 'pl'
-        ? 'Nie znaleziono lokalnego CLI `claude` ani `codex`, ani zmiennych ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY. Pominięto analizę --deep; raport deterministyczny jest kompletny.'
-        : 'No local `claude` or `codex` CLI found, and none of ANTHROPIC_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY is set. Skipping --deep review; the deterministic audit above is complete.',
+        ? `Nie znaleziono dostępnego providera (${provider}): brak lokalnego CLI claude/codex/agy oraz zmiennych ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY. Raport deterministyczny jest kompletny.`
+        : `No available provider (${provider}): no local claude/codex/agy CLI found, and none of ANTHROPIC_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY is set. The deterministic audit above is complete.`,
   };
 }

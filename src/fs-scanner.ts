@@ -989,6 +989,24 @@ function detectStack(ctx: RepoContext): StackInfo {
   ) {
     detectedTools.add('codex');
   }
+  if (
+    ctx.hasFile('GEMINI.md') ||
+    ctx.hasFile('.agents/hooks.json') ||
+    ctx.hasFile('.agents/mcp_config.json') ||
+    ctx.hasFile('.agents/rules.json') ||
+    ctx.hasFile('.agents/skills.json') ||
+    ctx.hasFile('.agents/plugins.json') ||
+    ctx.findFiles((f) => /^\.agents\/(?:rules|plugins)\//.test(f) || f.startsWith('.gemini/')).length > 0
+  ) {
+    detectedTools.add('agy');
+  }
+  if (
+    ctx.hasFile('opencode.json') ||
+    ctx.hasFile('opencode.jsonc') ||
+    ctx.findFiles((f) => f.startsWith('.opencode/')).length > 0
+  ) {
+    detectedTools.add('opencode');
+  }
 
   // A Worker is a Worker by its config, wherever it sits and however wrangler is invoked.
   if (ctx.findFiles((f) => /(^|\/)wrangler\.(toml|jsonc|json)$/.test(f) && f.split('/').length <= 3 && !/(^|\/)(examples?|templates?|fixtures?|tests?|docs?)\//.test(f)).length > 0) {
@@ -1102,7 +1120,7 @@ function detectGitStats(root: string): GitStats {
       try {
         behindDefault = Number.parseInt(git(['rev-list', '--count', `HEAD..${ref}`]).trim(), 10) || 0;
         if (behindDefault > 0) {
-          const there = git(['ls-tree', '-r', '--name-only', ref, '--', '.github/workflows', 'AGENTS.md', 'CLAUDE.md', '.claude/settings.json']).split('\n').filter(Boolean);
+          const there = git(['ls-tree', '-r', '--name-only', ref, '--', '.github/workflows', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.claude/settings.json', '.agents/hooks.json', '.agents/mcp_config.json']).split('\n').filter(Boolean);
           defaultBranchOnly = there.filter((f) => !existsSync(join(root, f)));
         }
         break;
