@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPT = join(ROOT, 'scripts', 'auto-version.mjs');
 
 function computeNext(currentVersion: string, messages: ReadonlyArray<string>): string {
   return execFileSync(
-    process.execPath,
+    // Node, not process.execPath (Bun under `bun test`): the script ships and runs on Node.
+    'node',
     [SCRIPT, '--compute', currentVersion, '--messages', JSON.stringify(messages)],
     { cwd: ROOT, encoding: 'utf8' },
   ).trim();

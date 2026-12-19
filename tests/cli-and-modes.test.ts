@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { runDeepReview } from '../src/deep.js';
 import { RepoContext } from '../src/fs-scanner.js';
 import { auditRepo, generateFixPrompt, initHarness, INTERVIEW_QUESTIONS, scoreInterview } from '../src/index.js';
@@ -19,7 +19,7 @@ const track = (r: TempRepo): TempRepo => {
 
 beforeAll(() => {
   if (!existsSync(CLI_PATH)) {
-    execFileSync('npm', ['run', 'build'], { cwd: PACKAGE_ROOT, stdio: 'pipe' });
+    execFileSync('bun', ['run', 'build'], { cwd: PACKAGE_ROOT, stdio: 'pipe' });
   }
 });
 

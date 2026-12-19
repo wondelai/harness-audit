@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { auditRepo } from '../src/index.js';
 import { createAntiPatternRepo, createLevel0BareRepo, createTempRepo, createWellHarnessedRepo } from './fixtures.js';
 import type { TempRepo } from './fixtures.js';

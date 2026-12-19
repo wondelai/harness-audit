@@ -30,13 +30,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      # Node and the latest npm stay: npm OIDC Trusted Publishing (npm >= 11.5.1), `npm publish` and the `npx` check run on them.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-      # Trusted publishing needs npm >= 11.5.1.
       - run: npm install -g npm@latest
-      - run: npm ci
+      - run: bun install --frozen-lockfile
       - name: Resolve target release version
         id: version
         run: |
@@ -49,9 +51,9 @@ jobs:
           else
             node scripts/auto-version.mjs --write --github-output "$GITHUB_OUTPUT"
           fi
-      - name: Run full verification gate (lint, typecheck, build with target TOOL_VERSION, test)
+      - name: Run full verification gate (lint, typecheck, then test, which builds first with the target TOOL_VERSION)
         if: steps.version.outputs.should_release == 'true'
-        run: npm run verify
+        run: bun run verify
       - name: Commit version bump and push git tag
         if: steps.version.outputs.should_release == 'true'
         run: |
@@ -59,7 +61,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ "${{ steps.version.outputs.bumped }}" = "true" ]; then
-            git add package.json package-lock.json
+            git add package.json
             git commit -m "chore(release): v${VER}"
             git push origin HEAD:main
           fi
