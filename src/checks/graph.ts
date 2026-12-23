@@ -193,7 +193,9 @@ export function runGraphChecks(ctx: RepoContext): Array<CheckResult> {
   // 3. graph.subagent-definitions
   {
     const agentFiles = ctx.findFiles((f) =>
-      /^(\.claude|\.cursor|\.codex|\.agents|\.gemini)\/agents\/.+\.md$/i.test(f) ||
+      /^(\.claude|\.cursor|\.agents|\.gemini)\/agents\/.+\.md$/i.test(f) ||
+      // Codex reads its custom agents from TOML files only.
+      /^\.codex\/agents\/.+\.toml$/i.test(f) ||
       /^\.agents\/plugins\/[^/]+\/plugin\.json$/.test(f) ||
       f === '.agents/plugins.json' ||
       /^\.factory\//.test(f) ||
@@ -212,7 +214,7 @@ export function runGraphChecks(ctx: RepoContext): Array<CheckResult> {
       // Docs about orchestration are not definitions, and having them must not read worse than having nothing.
       agentFiles.length > 0 ? 'pass' : 'info';
     if (evidence.length === 0) {
-      evidence.push('No versioned subagent definitions (.claude/agents/, .cursor/agents/, .factory/, loops.yaml) yet');
+      evidence.push('No versioned subagent definitions (.claude/agents/, .cursor/agents/, .codex/agents/*.toml, .factory/, loops.yaml) yet');
     }
 
     results.push({

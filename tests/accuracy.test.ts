@@ -1626,6 +1626,21 @@ describe('second review: edge cases that changed a verdict', () => {
     inert.write('CLAUDE.md', 'Use `@AGENTS.md`\n');
     expect(check(auditRepo(inert.dir), 'intent.single-source').status).not.toBe('pass');
   });
+
+  it('counts Codex agents in the TOML files Codex loads, not in Markdown it ignores', () => {
+    const toml = temp('ha-codex-toml-');
+    toml.write('package.json', JSON.stringify({ name: 'app' }));
+    toml.write('.codex/agents/reviewer.toml', 'name = "reviewer"\ndescription = "Reviews diffs"\ndeveloper_instructions = "Read only."\n');
+    toml.commit();
+    expect(check(auditRepo(toml.dir), 'graph.subagent-definitions').status).toBe('pass');
+    expect(evidence(auditRepo(toml.dir), 'graph.subagent-definitions')).toContain('.codex/agents/reviewer.toml');
+
+    const markdown = temp('ha-codex-md-');
+    markdown.write('package.json', JSON.stringify({ name: 'app' }));
+    markdown.write('.codex/agents/reviewer.md', '# Reviewer\n');
+    markdown.commit();
+    expect(check(auditRepo(markdown.dir), 'graph.subagent-definitions').status).toBe('info');
+  });
 });
 
 function value(seed: string): string {
