@@ -1,6 +1,6 @@
 {
   "name": "@wondelai/harness-audit",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Audit any repository's AI coding agent harness across 6 Factory Stations and Autonomy Ladder (L0-5). Works with Claude Code, Codex, Antigravity (agy), Cursor, and OpenCode.",
   "license": "MIT",
   "author": "Michal Jaskolski <michal@wondel.ai>",
